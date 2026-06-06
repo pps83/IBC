@@ -169,6 +169,11 @@ public class DefaultConfigDialogManager extends ConfigDialogManager {
     }
 
     @Override
+    public void reserveConfigDialog() {
+        incrementUsage();
+    }
+
+    @Override
     public void releaseConfigDialog() {
         decrementUsage();
     }
@@ -190,13 +195,20 @@ public class DefaultConfigDialogManager extends ConfigDialogManager {
     private synchronized void decrementUsage() {
         usageCount--;
         if (openedByUser) return;
-        if (usageCount == 0){
-            GuiDeferredExecutor.instance().execute(() -> {
-                Utils.logToConsole("Configuration tasks completed");
-                SwingUtils.clickButton(configDialog, "OK");
-                GuiDeferredExecutor.instance().execute(() -> MainWindowManager.mainWindowManager().iconizeIfRequired());
-            });
-        }
+        if (usageCount == 0) GuiDeferredExecutor.instance().execute(this::applyConfigDialog);
+    }
+
+    private synchronized boolean inUse() {
+        return usageCount != 0;
+    }
+
+    private void applyConfigDialog() {
+        // Without a dialog nothing was configured: there is nothing to close and the Gateway is not ready
+        if (inUse() || configDialog == null) return;
+        Utils.logToConsole("Configuration tasks completed");
+        SwingUtils.clickButton(configDialog, "OK");
+        EventBroadcaster.instance().emitReady();
+        GuiDeferredExecutor.instance().execute(() -> MainWindowManager.mainWindowManager().iconizeIfRequired());
     }
 
 
