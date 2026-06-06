@@ -91,6 +91,12 @@ public abstract class ConfigDialogManager
      */
     public abstract JDialog getConfigDialog() throws IllegalStateException;
 
+    /**
+     * Records a task that will use the config dialog, from the moment it is submitted: the dialog is closed, and READY
+     * sent, only once every task has released it.
+     */
+    public abstract void reserveConfigDialog();
+
     public abstract void releaseConfigDialog();
 
     public abstract void setApiConfigChangeConfirmationExpected();
