@@ -123,6 +123,9 @@ public abstract class LoginManager {
         if (d.getSeconds() < SecondFactorAuthenticationTimeout) {
             // The 2FA prompt must have been handled by the user, so authentication
             // should be under way
+            if (NativeLaunch.isNativeMode()) {
+                NativeLaunch.reportSecondFactorAnswered();
+            }
             
             if (SessionManager.isFIX()) {
                 // no Splash screen is dislayed for FIX Gateway - just let things run
