@@ -50,6 +50,9 @@ class TwsListener
             GuiDeferredExecutor.instance().execute(() -> {
                 try{
                     logWindow(window, eventID);
+                    if (eventID == WindowEvent.WINDOW_OPENED && NativeLaunch.isNativeMode()) {
+                        NativeLaunch.reportWindowOpened(window);
+                    }
 
                     for (WindowHandler wh : windowHandlers) {
                         if (wh.recogniseWindow(window))  {
