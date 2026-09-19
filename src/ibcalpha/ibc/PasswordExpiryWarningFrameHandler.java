@@ -34,6 +34,18 @@ public class PasswordExpiryWarningFrameHandler  implements WindowHandler {
     }
 
     public void handleWindow(Window window, int eventID) {
+        // The same window also tells that the password has expired or that the user is locked out
+        if (NativeLaunch.isNativeMode()) {
+            String text = NativeLaunch.oneLine(SwingUtils.getTexts(window));
+            if (text.contains("locked out")) {
+                NativeLaunch.reportLoginRefused(NativeLaunch.lockoutReason(0), text);
+                return;
+            }
+            if (text.contains("password has expired")) {
+                NativeLaunch.reportLoginRefused(NativeLaunch.REASON_BAD_CREDENTIALS, text);
+                return;
+            }
+        }
         if (! Settings.settings().getBoolean("DismissPasswordExpiryWarning", false)) return;
         if (! SwingUtils.clickButton(window, "OK")) {
             Utils.logError("could not dismiss Password Expiry Warning because we could not find one of the controls.");
