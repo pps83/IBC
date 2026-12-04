@@ -24,8 +24,10 @@ import java.awt.Graphics;
 import static java.awt.GraphicsDevice.WindowTranslucency.TRANSLUCENT;
 import java.awt.GraphicsEnvironment;
 import java.awt.IllegalComponentStateException;
+import java.awt.Window;
 import java.io.File;
 import static java.lang.Thread.sleep;
+import java.lang.reflect.Method;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,6 +36,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 
 class RestartTask
         implements Runnable {
@@ -113,51 +116,62 @@ class RestartTask
     void restart(final boolean pauseOnly) {
         setPendingTerminalClose(mChannel, pauseOnly ? "SHUTDOWN" : "RESTART", mVerb + " in progress");
         if (Utils.invokeMenuItem(MainWindowManager.mainWindowManager().getMainWindow(), new String[] {"File", "Restart..."})) {
+            Utils.logToConsole(mVerb + ": used the menu item File > Restart...");
             return;
         }
         clearPendingTerminalClose(false);
-
-        while (LocalTime.now().getSecond() >= 58) {
-            try {sleep(1);} catch (InterruptedException e) {}
-        }
-
-        LocalTime now = LocalTime.now();
-
-        int newHour = now.getHour();
-        int newMinute = now.getMinute() + 1;
-        if (newMinute > 59) {
-            newMinute = newMinute - 60;
-            newHour = newHour + 1;
-        }
-        if (newHour > 23) {
-            newHour = newHour - 24;
-        }
-        LocalTime actionTime = now.withHour(newHour).withMinute(newMinute).withSecond(0);
-
-        Utils.logToConsole("Setting auto-restart time to " + actionTime.format(DateTimeFormatter.ofPattern("hh:mm a")));
-        ConfigurationTask task = new ConfigurationTask(new ConfigureAutoLogoffOrRestartTimeTask(
-                                        "Auto restart",
-                                        actionTime)
-                                );
-        boolean configured = task.execute();
-        if (!configured) {
-            String why = task.lastErrorMessage();
-            writeNack("could not set auto-restart time" + (why.isEmpty() ? "" : ": " + why));
-            if (mChannel != null) {
-                mChannel.close();
-            }
-            clearPendingTerminalClose(true);
-            return;
-        }
-
         setGatewayPauseScheduled(pauseOnly);
-        writeAck(mVerb + " at "  + actionTime.format(DateTimeFormatter.ofPattern("hh:mm a")));
-        if (mChannel != null) {
-            mChannel.close();
-        }
-        // Keep _Running set until the scheduled shutdown fires; another
-        // RESTART/PAUSE before then would race the same Gateway setting.
 
+        if (requestOnDemandRestart()) {
+            if (gatewayStartsItsRestartWithin(3000)) {
+                Utils.logToConsole(mVerb + ": the Gateway started its on-demand restart");
+                writeAck(mVerb + " at once");
+                if (mChannel != null) {
+                    mChannel.close();
+                }
+                return;
+            }
+            Utils.logToConsole(mVerb + ": the Gateway did not start its on-demand restart within 3 seconds; its timer is used");
+        }
+
+        // A minute that starts before the Gateway has the setting is missed for a day, so each set time is checked
+        // and the next minute is set again when the Gateway did not act. Keep _Running set until the Gateway exits;
+        // another RESTART/PAUSE before then would race the same Gateway setting.
+        boolean answered = false;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            while (LocalTime.now().getSecond() >= 58) {
+                try {sleep(1);} catch (InterruptedException e) {}
+            }
+
+            LocalTime now = LocalTime.now();
+            long clockRead = System.nanoTime();
+            LocalTime actionTime = now.plusMinutes(1).withSecond(0).withNano(0);
+            long millisToActionTime = (60 - now.getSecond()) * 1000L - now.getNano() / 1000000L;
+            String actionTimeText = actionTime.format(DateTimeFormatter.ofPattern("hh:mm a"));
+
+            if (!setAutoRestartTime(actionTime, answered)) return;
+            long millisLeft = millisToActionTime - (System.nanoTime() - clockRead) / 1000000L;
+            Utils.logToConsole(mVerb + ": the Gateway's own timer does it in " + millisLeft / 1000 +
+                               " seconds; until then the Gateway stays logged in (attempt " + attempt + " of 3)");
+            if (!answered) {
+                writeAck(mVerb + " at "  + actionTimeText);
+                if (mChannel != null) {
+                    mChannel.close();
+                }
+                answered = true;
+            }
+            showCountdown(actionTime);
+
+            if (gatewayStartsItsRestartWithin(millisLeft + 3000)) {
+                Utils.logToConsole(mVerb + ": the Gateway started its restart at " + actionTimeText);
+                return;
+            }
+            Utils.logToConsole(mVerb + ": the Gateway did not act at " + actionTimeText + " (attempt " + attempt + " of 3)");
+        }
+        Utils.logError(mVerb + ": the Gateway did not act on 3 auto-restart times; nothing more is tried");
+    }
+
+    private void showCountdown(LocalTime actionTime) {
         try {
             if (!GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().isWindowTranslucencySupported(TRANSLUCENT)) return;
         } catch (IllegalComponentStateException e) {
@@ -172,6 +186,75 @@ class RestartTask
                                             : actionTime.atDate(LocalDate.now()));
         window.setGlassPane(countdown);
         countdown.setVisible(true);
+    }
+
+    // False when the Gateway's setting could not be changed: an unanswered command is then refused.
+    private boolean setAutoRestartTime(LocalTime actionTime, boolean answered) {
+        Utils.logToConsole("Setting auto-restart time to " + actionTime.format(DateTimeFormatter.ofPattern("hh:mm a")));
+        ConfigurationTask task = new ConfigurationTask(new ConfigureAutoLogoffOrRestartTimeTask("Auto restart", actionTime));
+        if (task.execute()) return true;
+        String why = task.lastErrorMessage();
+        Utils.logError(mVerb + ": could not set auto-restart time" + (why.isEmpty() ? "" : ": " + why));
+        if (!answered) {
+            writeNack("could not set auto-restart time" + (why.isEmpty() ? "" : ": " + why));
+        }
+        if (mChannel != null) {
+            mChannel.close();
+        }
+        setGatewayPauseScheduled(false);
+        clearPendingTerminalClose(true);
+        return false;
+    }
+
+    // Gateway 10.53 has the restart behind TWS's menu item File > Restart..., but no menu item for it. Its class and
+    // method names are scrambled and belong to that version, so the class is also checked for a name that is not.
+    private boolean requestOnDemandRestart() {
+        try {
+            Class<?> applicationClass = Class.forName("jclient.gh");
+            Object application = applicationClass.getMethod("de").invoke(null);
+            if (application == null) {
+                Utils.logToConsole(mVerb + ": no on-demand restart: the Gateway's application object does not exist");
+                return false;
+            }
+            Object sessionManager = applicationClass.getMethod("S").invoke(application);
+            boolean recognised = false;
+            for (Method method : sessionManager.getClass().getDeclaredMethods()) {
+                if (method.getName().startsWith("lambda$exitSessionGracefully")) recognised = true;
+            }
+            if (!recognised) {
+                Utils.logToConsole(mVerb + ": no on-demand restart: " + sessionManager.getClass().getName() +
+                                   " is not the class that exits the session");
+                return false;
+            }
+            Method restart = sessionManager.getClass().getMethod("l");
+            Utils.logToConsole(mVerb + ": calling the Gateway's on-demand restart, " + restart);
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    restart.invoke(sessionManager);
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    Utils.logError(mVerb + ": the on-demand restart failed: " + e + (e.getCause() == null ? "" : ", cause: " + e.getCause()));
+                }
+            });
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Utils.logToConsole(mVerb + ": no on-demand restart: " + e);
+            return false;
+        }
+    }
+
+    private static boolean gatewayStartsItsRestartWithin(long milliseconds) {
+        long end = System.nanoTime() + milliseconds * 1000000L;
+        while (System.nanoTime() < end) {
+            for (Window window : Window.getWindows()) {
+                if (window.isShowing() && (SwingUtils.titleContains(window, "Restart in progress") ||
+                                           SwingUtils.titleContains(window, "Shutdown progress") ||
+                                           SwingUtils.titleContains(window, "Exit Session Setting"))) {
+                    return true;
+                }
+            }
+            try {sleep(50);} catch (InterruptedException e) {}
+        }
+        return false;
     }
 
     private static synchronized void setPendingTerminalClose(CommandChannel channel, String closeReason, String ackMessage) {
