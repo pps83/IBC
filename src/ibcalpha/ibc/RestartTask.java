@@ -204,6 +204,11 @@ class RestartTask
         return true;
     }
 
+    // True from an accepted RESTART, PAUSE or STOP until the Gateway exits: nothing may sign in again in that time.
+    static boolean leaving() {
+        return _Running.query() || StopTask.shutdownInProgress();
+    }
+
     private static synchronized void setGatewayPauseScheduled(boolean scheduled) {
         _GatewayPauseScheduled = scheduled;
     }
