@@ -4,7 +4,7 @@
 
     <property name="ver" value="3.24.2"/>
     <!-- The fork's own version: raise the number with every fork change; backtest-engine pins it -->
-    <property name="forkver" value="${ver}-M1"/>
+    <property name="forkver" value="${ver}-M2"/>
     <property name="src" location="src"/>
     <property name="resources" location="resources"/>
     <property name="target" location="target"/>

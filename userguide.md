@@ -900,12 +900,17 @@ RESTART
 > For TWS, the RESTART command is implemented by using the File | Restart...
 > menu command, and the restart is initiated immediately.
   
-> For the Gateway, this is not possible, because it does not have this menu
-> command. So in this case, IBC sets the auto-restart value in the Lock and
+> The Gateway does not have this menu command, but Gateway 10.53 has the
+> function behind it. IBC calls that function directly, and the restart is
+> initiated immediately. The function's name belongs to the Gateway version:
+> where IBC does not find it, or the Gateway does not start its restart within
+> 3 seconds, IBC sets the auto-restart value in the Lock and
 > Exit section of the Global Configuration Dialog: the value used is the start
 > of the next minute if less than 58 seconds into the current minute; otherwise
 > the start of the minute after that. Gateway also displays a transparent
-> overlay with a countdown timer over the Gateway main window.
+> overlay with a countdown timer over the Gateway main window. IBC checks that
+> the Gateway acted at that time, and sets the next minute again when it did
+> not, up to 3 times.
   
 > From the moment a RESTART, PAUSE or STOP command is accepted, IBC no longer
 > handles the 'Existing session detected' and 'Re-login is required' dialogs:
@@ -930,11 +935,13 @@ PAUSE
 > new IBC process that restart normally uses). This occurs immediately, and the
 > process typically exits within about 5 seconds. 
 
-> For a Gateway process, the situation is very different, because Gateway
-> doesn't have a `File | Restart...` menu command. So IBC has to use a different
+> Gateway doesn't have a `File | Restart...` menu command, so for a Gateway
+> process IBC calls the function behind that command directly, as described
+> for RESTART, and the process typically exits within about 5 seconds as well.
+> Where IBC does not find that function, it has to use a different
 > method to get the credentials file created, which happens at the end of the
 > current minute (or the end of the next minute if the current minute ends
-> imminently). As a result, and allowing for the overhead of processing the
+> imminently). In that case, and allowing for the overhead of processing the
 > PAUSE command and shutting down the process, it can take up to about 75
 > seconds for Gateway to exit after receiving the PAUSE command.
 >
