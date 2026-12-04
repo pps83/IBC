@@ -36,6 +36,10 @@ public class ExistingSessionDetectedDialogHandler implements WindowHandler {
     }
 
     public void handleWindow(Window window, int eventID) {
+        if (RestartTask.leaving()) {
+            Utils.logToConsole("Existing session detected, but the Gateway is leaving: the other session keeps the login and this dialog is left open");
+            return;
+        }
         final String MANUAL = "manual";
         final String PRIMARY = "primary";
         final String PRIMARY_OVERRIDE = "primaryoverride";

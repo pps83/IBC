@@ -907,6 +907,11 @@ RESTART
 > the start of the minute after that. Gateway also displays a transparent
 > overlay with a countdown timer over the Gateway main window.
   
+> From the moment a RESTART, PAUSE or STOP command is accepted, IBC no longer
+> handles the 'Existing session detected' and 'Re-login is required' dialogs:
+> a login from another device keeps the session, and the Gateway still exits
+> and still writes the credentials file for the next start.
+  
 > Note that for Gateway this auto-restart time will still be in force after the
 > restart: to avoid further restarts at that time, you should use the
 > `AutoRestartTime` setting in `config.ini' to override the carried-forward

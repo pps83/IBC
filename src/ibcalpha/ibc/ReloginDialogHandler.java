@@ -36,6 +36,10 @@ public class ReloginDialogHandler implements WindowHandler {
 
     @Override
     public void handleWindow(Window window, int eventID) {
+        if (RestartTask.leaving()) {
+            Utils.logToConsole("Re-login is required, but the Gateway is leaving: the other session keeps the login and this dialog is left open");
+            return;
+        }
         Utils.logToConsole("Re-login to session");
         if (SwingUtils.clickButton(window, "Re-login"))  {
             LoginManager.loginManager().setLoginState(LoginManager.LoginState.LOGGING_IN);
