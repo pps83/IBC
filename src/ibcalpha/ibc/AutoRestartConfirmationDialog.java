@@ -44,7 +44,7 @@ public class AutoRestartConfirmationDialog implements WindowHandler  {
         }
         // Arm before clicking OK because some Gateway builds begin shutdown from the button action.
         EventBroadcaster.instance().emitRestarting();
-        EventBroadcaster.instance().armGatewayAutoRestart(RestartTask.consumeGatewayPauseScheduled() ? "SHUTDOWN" : "RESTART");
+        EventBroadcaster.instance().armGatewayAutoRestart(RestartTask.pausing() ? "SHUTDOWN" : "RESTART");
         SwingUtils.clickButton(ok);
     }
 

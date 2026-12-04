@@ -24,7 +24,6 @@ import java.awt.Graphics;
 import static java.awt.GraphicsDevice.WindowTranslucency.TRANSLUCENT;
 import java.awt.GraphicsEnvironment;
 import java.awt.IllegalComponentStateException;
-import java.awt.Window;
 import java.io.File;
 import static java.lang.Thread.sleep;
 import java.lang.reflect.Method;
@@ -41,23 +40,25 @@ import javax.swing.SwingUtilities;
 class RestartTask
         implements Runnable {
 
-    private static final SwitchLock _Running = new SwitchLock();
-    private static PendingTerminalClose _PendingTerminalClose;
-    private static boolean _GatewayPauseScheduled;
-
-    private static final class PendingTerminalClose {
+    // The RESTART or PAUSE under way. It exists from the accepted command until the JVM exits, or until the Gateway
+    // refuses the command or does not act on it.
+    private static final class Leave {
         final CommandChannel channel;
-        final String closeReason;
-        final String ackMessage;
         final String requestId; // captured at command time; the channel's live id may be a later command's
+        final String verb;
+        final boolean pauseOnly;
+        boolean answered;
+        boolean gatewayStarted;
 
-        PendingTerminalClose(CommandChannel channel, String closeReason, String ackMessage, String requestId) {
+        Leave(CommandChannel channel, String verb, boolean pauseOnly) {
             this.channel = channel;
-            this.closeReason = closeReason;
-            this.ackMessage = ackMessage;
-            this.requestId = requestId;
+            this.requestId = channel == null ? null : channel.currentRequestId();
+            this.verb = verb;
+            this.pauseOnly = pauseOnly;
         }
     }
+
+    private static Leave _Leave; // guarded by RestartTask.class
 
     private final CommandChannel mChannel;
     
@@ -74,7 +75,7 @@ class RestartTask
 
     @Override
     public void run() {
-        if (! _Running.set()) {
+        if (!beginLeave(mChannel, mVerb, mPauseOnly)) {
             Utils.logToConsole(mVerb + " already in progress");
             writeNack(mVerb + " already in progress");
             if (mChannel != null) {
@@ -114,30 +115,20 @@ class RestartTask
     }
 
     void restart(final boolean pauseOnly) {
-        setPendingTerminalClose(mChannel, pauseOnly ? "SHUTDOWN" : "RESTART", mVerb + " in progress");
         if (Utils.invokeMenuItem(MainWindowManager.mainWindowManager().getMainWindow(), new String[] {"File", "Restart..."})) {
             Utils.logToConsole(mVerb + ": used the menu item File > Restart...");
             return;
         }
-        clearPendingTerminalClose(false);
-        setGatewayPauseScheduled(pauseOnly);
 
         if (requestOnDemandRestart()) {
-            if (gatewayStartsItsRestartWithin(3000)) {
-                Utils.logToConsole(mVerb + ": the Gateway started its on-demand restart");
-                writeAck(mVerb + " at once");
-                if (mChannel != null) {
-                    mChannel.close();
-                }
+            if (gatewayStartsLeavingWithin(3000)) {
                 return;
             }
             Utils.logToConsole(mVerb + ": the Gateway did not start its on-demand restart within 3 seconds; its timer is used");
         }
 
         // A minute that starts before the Gateway has the setting is missed for a day, so each set time is checked
-        // and the next minute is set again when the Gateway did not act. Keep _Running set until the Gateway exits;
-        // another RESTART/PAUSE before then would race the same Gateway setting.
-        boolean answered = false;
+        // and the next minute is set again when the Gateway did not act.
         for (int attempt = 1; attempt <= 3; attempt++) {
             while (LocalTime.now().getSecond() >= 58) {
                 try {sleep(1);} catch (InterruptedException e) {}
@@ -149,26 +140,21 @@ class RestartTask
             long millisToActionTime = (60 - now.getSecond()) * 1000L - now.getNano() / 1000000L;
             String actionTimeText = actionTime.format(DateTimeFormatter.ofPattern("hh:mm a"));
 
-            if (!setAutoRestartTime(actionTime, answered)) return;
+            if (!setAutoRestartTime(actionTime)) return;
             long millisLeft = millisToActionTime - (System.nanoTime() - clockRead) / 1000000L;
             Utils.logToConsole(mVerb + ": the Gateway's own timer does it in " + millisLeft / 1000 +
                                " seconds; until then the Gateway stays logged in (attempt " + attempt + " of 3)");
-            if (!answered) {
-                writeAck(mVerb + " at "  + actionTimeText);
-                if (mChannel != null) {
-                    mChannel.close();
-                }
-                answered = true;
-            }
+            answerScheduled(actionTimeText);
             showCountdown(actionTime);
 
-            if (gatewayStartsItsRestartWithin(millisLeft + 3000)) {
-                Utils.logToConsole(mVerb + ": the Gateway started its restart at " + actionTimeText);
+            if (gatewayStartsLeavingWithin(millisLeft + 3000)) {
                 return;
             }
             Utils.logToConsole(mVerb + ": the Gateway did not act at " + actionTimeText + " (attempt " + attempt + " of 3)");
         }
-        Utils.logError(mVerb + ": the Gateway did not act on 3 auto-restart times; nothing more is tried");
+        String refusal = "the Gateway did not act on 3 auto-restart times";
+        Utils.logError(mVerb + ": " + refusal + "; nothing more is tried");
+        endLeave(refusal);
     }
 
     private void showCountdown(LocalTime actionTime) {
@@ -188,21 +174,15 @@ class RestartTask
         countdown.setVisible(true);
     }
 
-    // False when the Gateway's setting could not be changed: an unanswered command is then refused.
-    private boolean setAutoRestartTime(LocalTime actionTime, boolean answered) {
+    // False when the Gateway's setting could not be changed: the RESTART or PAUSE ends there.
+    private boolean setAutoRestartTime(LocalTime actionTime) {
         Utils.logToConsole("Setting auto-restart time to " + actionTime.format(DateTimeFormatter.ofPattern("hh:mm a")));
         ConfigurationTask task = new ConfigurationTask(new ConfigureAutoLogoffOrRestartTimeTask("Auto restart", actionTime));
         if (task.execute()) return true;
         String why = task.lastErrorMessage();
-        Utils.logError(mVerb + ": could not set auto-restart time" + (why.isEmpty() ? "" : ": " + why));
-        if (!answered) {
-            writeNack("could not set auto-restart time" + (why.isEmpty() ? "" : ": " + why));
-        }
-        if (mChannel != null) {
-            mChannel.close();
-        }
-        setGatewayPauseScheduled(false);
-        clearPendingTerminalClose(true);
+        String refusal = "could not set auto-restart time" + (why.isEmpty() ? "" : ": " + why);
+        Utils.logError(mVerb + ": " + refusal);
+        endLeave(refusal);
         return false;
     }
 
@@ -242,67 +222,98 @@ class RestartTask
         }
     }
 
-    private static boolean gatewayStartsItsRestartWithin(long milliseconds) {
-        long end = System.nanoTime() + milliseconds * 1000000L;
-        while (System.nanoTime() < end) {
-            for (Window window : Window.getWindows()) {
-                if (window.isShowing() && (SwingUtils.titleContains(window, "Restart in progress") ||
-                                           SwingUtils.titleContains(window, "Shutdown progress") ||
-                                           SwingUtils.titleContains(window, "Exit Session Setting"))) {
-                    return true;
-                }
-            }
-            try {sleep(50);} catch (InterruptedException e) {}
+    private static synchronized boolean beginLeave(CommandChannel channel, String verb, boolean pauseOnly) {
+        if (_Leave != null) {
+            return false;
         }
-        return false;
+        _Leave = new Leave(channel, verb, pauseOnly);
+        return true;
     }
 
-    private static synchronized void setPendingTerminalClose(CommandChannel channel, String closeReason, String ackMessage) {
-        _PendingTerminalClose = new PendingTerminalClose(channel, closeReason, ackMessage,
-                channel == null ? null : channel.currentRequestId());
-    }
-
-    private static synchronized void clearPendingTerminalClose(boolean releaseRunning) {
-        _PendingTerminalClose = null;
-        if (releaseRunning) {
-            _Running.clear();
-        }
-    }
-
-    static boolean commitPendingTerminalClose() {
-        final PendingTerminalClose pending;
+    // The auto-restart time is set: the command is answered with it, once.
+    private static void answerScheduled(String actionTimeText) {
+        final Leave leave;
         synchronized (RestartTask.class) {
-            if (_PendingTerminalClose == null) {
+            leave = _Leave;
+            if (leave.answered) {
+                return;
+            }
+            leave.answered = true;
+        }
+        if (leave.channel != null) {
+            leave.channel.writeAck(leave.requestId, leave.verb + " at " + actionTimeText);
+            leave.channel.close();
+        }
+    }
+
+    private static synchronized boolean gatewayStartsLeavingWithin(long milliseconds) {
+        long end = System.nanoTime() + milliseconds * 1000000L;
+        while (!_Leave.gatewayStarted) {
+            long millisLeft = (end - System.nanoTime()) / 1000000L;
+            if (millisLeft <= 0) {
                 return false;
             }
-            pending = _PendingTerminalClose;
-            _PendingTerminalClose = null;
-        }
-
-        EventBroadcaster.instance().beginClosing(pending.closeReason);
-        if (pending.channel != null) {
-            pending.channel.writeAck(pending.requestId, pending.ackMessage);
-            pending.channel.close();
+            try {RestartTask.class.wait(millisLeft);} catch (InterruptedException e) {}
         }
         return true;
     }
 
+    // Called where the Gateway is seen to start a restart. False when no RESTART or PAUSE is under way; else the
+    // CLOSING of that command is sent to the subscribers, and the command is answered if it was not yet.
+    static boolean gatewayStartedLeaving() {
+        final Leave leave;
+        final boolean answer;
+        synchronized (RestartTask.class) {
+            leave = _Leave;
+            if (leave == null) {
+                return false;
+            }
+            answer = !leave.answered;
+            leave.answered = true;
+            leave.gatewayStarted = true;
+            RestartTask.class.notifyAll();
+        }
+        Utils.logToConsole(leave.verb + ": the Gateway started its restart");
+        EventBroadcaster.instance().beginClosing(leave.pauseOnly ? "SHUTDOWN" : "RESTART");
+        if (answer && leave.channel != null) {
+            leave.channel.writeAck(leave.requestId, leave.verb + " at once");
+            leave.channel.close();
+        }
+        return true;
+    }
+
+    // The Gateway refused the command or did not act on it: it stays, and the next RESTART or PAUSE is accepted.
+    private static void endLeave(String refusal) {
+        final Leave leave;
+        final boolean answer;
+        synchronized (RestartTask.class) {
+            leave = _Leave;
+            _Leave = null;
+            answer = !leave.answered;
+        }
+        if (leave.channel == null) {
+            return;
+        }
+        if (answer) {
+            leave.channel.writeNack(leave.requestId, refusal);
+        }
+        leave.channel.close();
+    }
+
     // True from an accepted RESTART, PAUSE or STOP until the Gateway exits: nothing may sign in again in that time.
     static boolean leaving() {
-        return _Running.query() || StopTask.shutdownInProgress();
+        synchronized (RestartTask.class) {
+            if (_Leave != null) {
+                return true;
+            }
+        }
+        return StopTask.shutdownInProgress();
     }
 
-    private static synchronized void setGatewayPauseScheduled(boolean scheduled) {
-        _GatewayPauseScheduled = scheduled;
+    static synchronized boolean pausing() {
+        return _Leave != null && _Leave.pauseOnly;
     }
 
-    static synchronized boolean consumeGatewayPauseScheduled() {
-        boolean result = _GatewayPauseScheduled;
-        _GatewayPauseScheduled = false;
-        return result;
-    }
-
-    private void writeAck(String message) {if (mChannel != null) mChannel.writeAck(message);}
     private void writeInfo(String message) {if (mChannel != null) mChannel.writeInfo(message);}
     private void writeNack(String message) {if (mChannel != null) mChannel.writeNack(message);}
 

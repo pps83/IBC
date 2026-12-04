@@ -344,6 +344,10 @@ final class CommandChannel {
         replyLine(replyPrefix() + "ERROR " + info);
     }
 
+    void writeNack(String requestId, String info) {
+        replyLine(prefixFor(requestId) + "ERROR " + info);
+    }
+
     private String replyPrefix() {
         return prefixFor(mCurrentRequestId);
     }

@@ -35,7 +35,7 @@ public class ShutdownProgressDialogHandler implements WindowHandler {
     public void handleWindow(Window window, int eventID) {
         // This is the last generic shutdown point before JVM exit; command paths
         // commit their pending reason first, otherwise classify the user/Gateway shutdown.
-        if (!StopTask.commitPendingClosing() && !RestartTask.commitPendingTerminalClose()) {
+        if (!StopTask.commitPendingClosing() && !RestartTask.gatewayStartedLeaving()) {
             final EventBroadcaster broadcaster = EventBroadcaster.instance();
             broadcaster.beginClosing(broadcaster.gatewayAutoRestartCloseReason());
         }
