@@ -39,7 +39,7 @@ public class RestartConfirmationDialogHandler implements WindowHandler {
             Utils.logError("could not ignore shutdown confirmation dialog because we could not find one of the controls.");
             return;
         }
-        if (!RestartTask.commitPendingTerminalClose()) {
+        if (!RestartTask.gatewayStartedLeaving()) {
             EventBroadcaster.instance().beginClosing("RESTART");
         }
         SwingUtils.clickButton(yes);
