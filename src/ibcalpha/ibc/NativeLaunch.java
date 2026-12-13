@@ -18,6 +18,9 @@
 
 package ibcalpha.ibc;
 
+import java.awt.Window;
+import java.beans.PropertyChangeListener;
+
 /**
  * The contract with a launcher that starts this JVM directly instead of through the scripts.
  *
@@ -43,6 +46,12 @@ final class NativeLaunch {
     private static final String REASON_LOCKOUT = "LOCKOUT";
     /** The second-factor dialog is up: the login now waits on a person, and so may the launcher. */
     private static final String SECOND_FACTOR_PENDING = "IBC_NATIVE_EVENT SECOND_FACTOR_PENDING";
+    /** Followed by the title of a window, and its text when it has just opened, on that one line. */
+    private static final String WINDOW_PREFIX = "IBC_NATIVE_EVENT WINDOW ";
+    private static final int MAX_WINDOW_TEXT = 300;
+
+    private static final PropertyChangeListener TITLE_LISTENER = event -> reportTitle((String) event.getNewValue());
+    private static String lastTitle = "";
 
     private NativeLaunch() { }
 
@@ -83,6 +92,29 @@ final class NativeLaunch {
 
     static void reportSecondFactorPending() {
         Utils.logRawToConsole(SECOND_FACTOR_PENDING);
+    }
+
+    /** Reports a window that has just opened, whether IBC knows it or not, and from then on each new title of it. */
+    static synchronized void reportWindowOpened(Window window) {
+        window.removePropertyChangeListener("title", TITLE_LISTENER);
+        window.addPropertyChangeListener("title", TITLE_LISTENER);
+        String text = oneLine(SwingUtils.getVisibleTexts(window));
+        if (text.length() > MAX_WINDOW_TEXT) text = text.substring(0, MAX_WINDOW_TEXT);
+        String title = oneLine(SwingUtils.getWindowTitle(window));
+        lastTitle = withoutNumbers(title);
+        Utils.logRawToConsole(WINDOW_PREFIX + title + ": " + text);
+    }
+
+    /** The sign-in window names its current step in its title, with a countdown that is not worth a line a second. */
+    private static synchronized void reportTitle(String title) {
+        String text = oneLine(title);
+        if (text.isEmpty() || withoutNumbers(text).equals(lastTitle)) return;
+        lastTitle = withoutNumbers(text);
+        Utils.logRawToConsole(WINDOW_PREFIX + text);
+    }
+
+    private static String withoutNumbers(String title) {
+        return title.replaceAll("[0-9]+", "");
     }
 
 }

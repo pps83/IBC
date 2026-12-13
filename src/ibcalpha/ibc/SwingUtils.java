@@ -259,6 +259,24 @@ class SwingUtils {
         return s;
     }
 
+    /** The texts on display: labels and messages, but never an input field, which may hold a username or a password. */
+    static String getVisibleTexts(Container container) {
+        ComponentIterator iter = new ComponentIterator(container);
+        StringBuilder texts = new StringBuilder();
+        while (iter.hasNext()) {
+            Component component = iter.next();
+            if (!component.isShowing() || component instanceof JTextField) continue;
+            String content = null;
+            if (component instanceof JLabel) {
+                content = ((JLabel) component).getText();
+            } else if (component instanceof JTextComponent) {
+                content = ((JTextComponent) component).getText();
+            }
+            if (content != null) texts.append(content).append(' ');
+        }
+        return texts.toString();
+    }
+
     static String getTexts(Container container) {
         ComponentIterator iter = new ComponentIterator(container);
         String s = "";
