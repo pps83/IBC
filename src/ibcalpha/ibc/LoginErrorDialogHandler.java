@@ -39,7 +39,7 @@ public class LoginErrorDialogHandler implements WindowHandler {
         String texts = SwingUtils.getTexts(window);
         Utils.logToConsole("Login error message:" + SwingUtils.NEWLINE + texts);
         if (NativeLaunch.isNativeMode()) {
-            NativeLaunch.reportLoginRefused(NativeLaunch.REASON_BAD_CREDENTIALS, texts);
+            NativeLaunch.reportLoginRefused(NativeLaunch.REASON_BAD_CREDENTIALS, ((JDialog) window).getTitle() + ": " + texts);
             return;
         }
         Utils.logToConsole("Cold restart in progress");
@@ -55,7 +55,9 @@ public class LoginErrorDialogHandler implements WindowHandler {
     public boolean recogniseWindow(Window window) {
         if (! (window instanceof JDialog)) return false;
 
-        return (SwingUtils.titleContains(window, "Login Error"));
+        // Without the native launcher this window stays open: the cold restart above would send the password again
+        return SwingUtils.titleContains(window, "Login Error")
+                || (NativeLaunch.isNativeMode() && SwingUtils.titleContains(window, "Unrecognized Username or Password"));
     }
     
 }
