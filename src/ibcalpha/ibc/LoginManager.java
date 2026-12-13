@@ -143,6 +143,12 @@ public abstract class LoginManager {
             return;
         }
         
+        if (NativeLaunch.isNativeMode()) {
+            // the native launcher decides when the next second factor request is sent
+            Utils.logToConsole("Second factor authentication timed out: the native launcher decides about the next login");
+            return;
+        }
+
         if (!reloginPermitted()) {
             Utils.logToConsole("Re-login after second factor authentication timeout not required");
             return;
