@@ -68,8 +68,12 @@ final class NativeLaunch {
      * then the dialog's text on the same line. Terminating is the launcher's decision; the dialog stays open.
      */
     static void reportLoginRefused(String reason, String dialogText) {
-        String oneLine = dialogText == null ? "" : dialogText.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
-        Utils.logRawToConsole(LOGIN_REFUSED_PREFIX + reason + " " + oneLine);
+        Utils.logRawToConsole(LOGIN_REFUSED_PREFIX + reason + " " + oneLine(dialogText));
+    }
+
+    /** A dialog's text without its HTML tags and line breaks. */
+    static String oneLine(String dialogText) {
+        return dialogText == null ? "" : dialogText.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
     }
 
     /** The lockout reason carries the seconds IBKR asked for, as the handler parsed them. */
