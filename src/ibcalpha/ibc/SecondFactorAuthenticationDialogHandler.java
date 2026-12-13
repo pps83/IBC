@@ -33,6 +33,9 @@ public class SecondFactorAuthenticationDialogHandler implements WindowHandler {
     static SecondFactorAuthenticationDialogHandler getInstance() {
         return _secondFactorAuthenticationDialogHandler;
     }
+
+    // the window that showed the request for the second factor; a window that only asks which device to use is not it
+    private Window requestWindow;
     
     @Override
     public boolean filterEvent(Window window, int eventId) {
@@ -54,6 +57,7 @@ public class SecondFactorAuthenticationDialogHandler implements WindowHandler {
             } else if (secondFactorDeviceSelectionRequired(window)) {
                 selectSecondFactorDevice(window);
             } else {
+                requestWindow = window;
                 LoginManager.loginManager().setLoginState(LoginManager.LoginState.TWO_FA_IN_PROGRESS);
                 if (NativeLaunch.isNativeMode()) {
                     NativeLaunch.reportSecondFactorPending();
@@ -64,6 +68,11 @@ public class SecondFactorAuthenticationDialogHandler implements WindowHandler {
                 LoginManager.loginManager().setLoginState(LoginManager.LoginState.LOGGED_IN);
                 return;
             }
+            if (window != requestWindow) {
+                // the device was selected in this window: the request gets a window of its own
+                return;
+            }
+            requestWindow = null;
             LoginManager.loginManager().secondFactorAuthenticationDialogClosed();
         }
     }

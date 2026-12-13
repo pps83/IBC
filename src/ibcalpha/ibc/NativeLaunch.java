@@ -46,6 +46,7 @@ final class NativeLaunch {
     private static final String REASON_LOCKOUT = "LOCKOUT";
     /** The second-factor dialog is up: the login now waits on a person, and so may the launcher. */
     private static final String SECOND_FACTOR_PENDING = "IBC_NATIVE_EVENT SECOND_FACTOR_PENDING";
+    private static final String SECOND_FACTOR_ANSWERED = "IBC_NATIVE_EVENT SECOND_FACTOR_ANSWERED";
     /** Followed by the title of a window, and its text when it has just opened, on that one line. */
     private static final String WINDOW_PREFIX = "IBC_NATIVE_EVENT WINDOW ";
     private static final int MAX_WINDOW_TEXT = 300;
@@ -92,6 +93,10 @@ final class NativeLaunch {
 
     static void reportSecondFactorPending() {
         Utils.logRawToConsole(SECOND_FACTOR_PENDING);
+    }
+
+    static void reportSecondFactorAnswered() {
+        Utils.logRawToConsole(SECOND_FACTOR_ANSWERED);
     }
 
     /** Reports a window that has just opened, whether IBC knows it or not, and from then on each new title of it. */
