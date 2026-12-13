@@ -83,7 +83,7 @@ public abstract class LoginManager {
         if (null != loginState) switch (loginState) {
             case TWO_FA_IN_PROGRESS:
                 Utils.logToConsole("Second Factor Authentication initiated");
-                if (LoginStartTime == null) LoginStartTime = Instant.now();
+                LoginStartTime = Instant.now();
                 break;
             case LOGGING_IN:
                 if (LoginStartTime == null) LoginStartTime = Instant.now();
@@ -118,7 +118,7 @@ public abstract class LoginManager {
         final Duration d = Duration.between(LoginStartTime, Instant.now());
         LoginStartTime = null;
         
-        Utils.logToConsole("Duration since login: " + d.getSeconds() + " seconds");
+        Utils.logToConsole("Second factor dialog duration: " + d.getSeconds() + " seconds");
 
         if (d.getSeconds() < SecondFactorAuthenticationTimeout) {
             // The 2FA prompt must have been handled by the user, so authentication
