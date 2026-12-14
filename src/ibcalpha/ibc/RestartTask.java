@@ -327,25 +327,19 @@ class RestartTask
         
         private final Font font = new Font("Arial", Font.BOLD, 36);
         private final LocalDateTime countdownTo;
-        private Duration secsRemaining;
         
         public Countdown(final LocalDateTime countdownTo) {
             this.setSize(250, 250);
             this.setOpaque(false);
             this.countdownTo = countdownTo;
-            MyScheduledExecutorService.getInstance().scheduleAtFixedRate(  () -> {
-                                                secsRemaining = Duration.between(LocalDateTime.now(), this.countdownTo);
-                                                this.repaint();
-                                            }, 
-                                            0, 
-                                            1, 
-                                            TimeUnit.SECONDS);
+            MyScheduledExecutorService.getInstance().scheduleAtFixedRate(this::repaint, 0, 1, TimeUnit.SECONDS);
         }
 
         @Override
         public void paintComponent(Graphics g) {
             super.paintComponent(g);       
             
+            final Duration secsRemaining = Duration.between(LocalDateTime.now(), countdownTo);
             g.setColor(Color.WHITE);
             g.setFont(font);
             if (secsRemaining.isNegative()) {
