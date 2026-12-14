@@ -22,12 +22,16 @@ import java.awt.Container;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Locale;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JRadioButton;
 import javax.swing.JTextField;
 
 class ConfigureAutoLogoffOrRestartTimeTask implements ConfigurationAction {
+    // The setting's own format: AM and PM whatever the computer's language writes for them
+    static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("hh:mm a", Locale.US);
+
     private final String autoActionTime;
     private final String autoActionName;
     private JDialog configDialog;
@@ -39,7 +43,7 @@ class ConfigureAutoLogoffOrRestartTimeTask implements ConfigurationAction {
 
     ConfigureAutoLogoffOrRestartTimeTask(String autoActionName, LocalTime autoActionTime) {
         this.autoActionName=autoActionName;
-        this.autoActionTime = autoActionTime.format(DateTimeFormatter.ofPattern("hh:mm a"));
+        this.autoActionTime = autoActionTime.format(TIME_FORMAT);
     }
 
     @Override
@@ -52,11 +56,9 @@ class ConfigureAutoLogoffOrRestartTimeTask implements ConfigurationAction {
         try {
             Utils.logToConsole("Setting " + autoActionName  + " time");
             
-            DateTimeFormatter timeFormatter12HourAmPm = DateTimeFormatter.ofPattern("hh:mm a");
-
             LocalTime newAutoActionTime;
             try {
-                newAutoActionTime = LocalTime.parse(autoActionTime, timeFormatter12HourAmPm);
+                newAutoActionTime = LocalTime.parse(autoActionTime, TIME_FORMAT);
             } catch (DateTimeParseException e) {
                 throw new IbcException(autoActionName + " time setting must be hh:mm AM or hh:mm PM, for example \"09:30 AM\" or \"04:00 PM\"");
             }
@@ -77,19 +79,15 @@ class ConfigureAutoLogoffOrRestartTimeTask implements ConfigurationAction {
             JRadioButton pm = SwingUtils.findRadioButton(c, "PM");
             if (tf == null || autoAction == null || am == null || pm == null) throw new IbcException("could not find auto logoff/restart time controls");
 
-            DateTimeFormatter timeFormatter12Hour = DateTimeFormatter.ofPattern("hh:mm");
-            String time = newAutoActionTime.format(timeFormatter12Hour);
+            String time = newAutoActionTime.format(DateTimeFormatter.ofPattern("hh:mm", Locale.US));
 
-            DateTimeFormatter ampmFormatter = DateTimeFormatter.ofPattern("a");
-            String ampm = newAutoActionTime.format(ampmFormatter);
-            
-            LocalTime currentAutoActionTime = LocalTime.parse(tf.getText() + (am.isSelected() ? " AM" : " PM"), timeFormatter12HourAmPm);
+            LocalTime currentAutoActionTime = LocalTime.parse(tf.getText() + (am.isSelected() ? " AM" : " PM"), TIME_FORMAT);
 
             if (newAutoActionTime.equals(currentAutoActionTime) && autoAction.isSelected()) {
-                Utils.logToConsole(autoActionName + " time already set to " + currentAutoActionTime.format(timeFormatter12HourAmPm));
+                Utils.logToConsole(autoActionName + " time already set to " + currentAutoActionTime.format(TIME_FORMAT));
             } else {
                 tf.setText(time);
-                if ("AM".equals(ampm)) {
+                if (newAutoActionTime.getHour() < 12) {
                     am.setSelected(true);
                 } else {
                     pm.setSelected(true);
@@ -97,13 +95,13 @@ class ConfigureAutoLogoffOrRestartTimeTask implements ConfigurationAction {
 
                 if (autoAction.isSelected()) {
                     Utils.logToConsole(autoActionName + " time changed from " + 
-                                        currentAutoActionTime.format(timeFormatter12HourAmPm) + 
+                                        currentAutoActionTime.format(TIME_FORMAT) + 
                                         " to " + 
-                                        newAutoActionTime.format(timeFormatter12HourAmPm));
+                                        newAutoActionTime.format(TIME_FORMAT));
                 } else {
                     autoAction.setSelected(true);
                     Utils.logToConsole(autoActionName + " time set to " + 
-                                        newAutoActionTime.format(timeFormatter12HourAmPm));
+                                        newAutoActionTime.format(TIME_FORMAT));
                 }
             }
             

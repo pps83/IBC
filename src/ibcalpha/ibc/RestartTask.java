@@ -31,7 +31,6 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
@@ -138,7 +137,7 @@ class RestartTask
             long clockRead = System.nanoTime();
             LocalTime actionTime = now.plusMinutes(1).withSecond(0).withNano(0);
             long millisToActionTime = (60 - now.getSecond()) * 1000L - now.getNano() / 1000000L;
-            String actionTimeText = actionTime.format(DateTimeFormatter.ofPattern("hh:mm a"));
+            String actionTimeText = actionTime.format(ConfigureAutoLogoffOrRestartTimeTask.TIME_FORMAT);
 
             if (!setAutoRestartTime(actionTime)) return;
             long millisLeft = millisToActionTime - (System.nanoTime() - clockRead) / 1000000L;
@@ -176,7 +175,7 @@ class RestartTask
 
     // False when the Gateway's setting could not be changed: the RESTART or PAUSE ends there.
     private boolean setAutoRestartTime(LocalTime actionTime) {
-        Utils.logToConsole("Setting auto-restart time to " + actionTime.format(DateTimeFormatter.ofPattern("hh:mm a")));
+        Utils.logToConsole("Setting auto-restart time to " + actionTime.format(ConfigureAutoLogoffOrRestartTimeTask.TIME_FORMAT));
         ConfigurationTask task = new ConfigurationTask(new ConfigureAutoLogoffOrRestartTimeTask("Auto restart", actionTime));
         if (task.execute()) return true;
         String why = task.lastErrorMessage();
