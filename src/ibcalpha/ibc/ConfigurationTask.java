@@ -44,10 +44,12 @@ public class ConfigurationTask {
     }
 
     public void executeAsync() {
+        ConfigDialogManager.configDialogManager().reserveConfigDialog();
         MyCachedThreadPool.getInstance().execute(new ConfigTaskRunner());
     }
 
     public boolean execute() {
+        ConfigDialogManager.configDialogManager().reserveConfigDialog();
         return (new ConfigTaskRunner()).runTask();
     }
 
@@ -59,9 +61,9 @@ public class ConfigurationTask {
 
         boolean runTask() {
             lastException = null;
-            JDialog configDialog = null;
             try {
-                configDialog = ConfigDialogManager.configDialogManager().getConfigDialog();    // blocks the thread until the config dialog is available
+                final JDialog configDialog = ConfigDialogManager.configDialogManager().getConfigDialog();    // blocks the thread until the config dialog is available
+                if (configDialog == null) throw new IllegalStateException("the config dialog did not open");
                 configAction.initialise(configDialog);
    
                 FutureTask<?> t = new FutureTask<>((Runnable)configAction, null);
@@ -73,7 +75,7 @@ public class ConfigurationTask {
                 Utils.logException(e);
                 return false;
             } finally {
-                if (configDialog != null) ConfigDialogManager.configDialogManager().releaseConfigDialog();
+                ConfigDialogManager.configDialogManager().releaseConfigDialog();
             }
         }
     }
