@@ -87,14 +87,12 @@ public class DefaultConfigDialogManager extends ConfigDialogManager {
 
         Utils.logToConsole("Getting config dialog");
 
-        incrementUsage();
-
-        if (configDialog != null) {
-            Utils.logToConsole("Config dialog already found");
-            return configDialog;
-        }
-
+        final Future<JDialog> dialogFuture;
         synchronized(futureCreationLock) {
+            if (configDialog != null) {
+                Utils.logToConsole("Config dialog already found");
+                return configDialog;
+            }
             if (configDialogFuture != null) {
                     Utils.logToConsole("Waiting for config dialog future to complete");
             } else {
@@ -104,16 +102,14 @@ public class DefaultConfigDialogManager extends ConfigDialogManager {
                 configDialogFuture = exec.submit((Callable<JDialog>)configDialogTask);
                 exec.shutdown();
             }
+            // setConfigDialog clears the field once the dialog is there
+            dialogFuture = configDialogFuture;
         }
 
         try {
-            if (timeout < 0) {
-                configDialog = configDialogFuture.get();
-            } else {
-                configDialog = configDialogFuture.get(timeout, unit);
-            }
+            final JDialog dialog = timeout < 0 ? dialogFuture.get() : dialogFuture.get(timeout, unit);
             Utils.logToConsole("Got config dialog from future");
-            return configDialog;
+            return dialog;
         } catch (TimeoutException | InterruptedException e) {
             return null;
         } catch (ExecutionException e) {
@@ -151,14 +147,16 @@ public class DefaultConfigDialogManager extends ConfigDialogManager {
     private boolean openedByUser;
     @Override
     public void setConfigDialog(JDialog window) {
-        configDialog = window;
-        if (configDialogTask == null) {
-            // config dialog opened by user
-            openedByUser = true;
-        } else {
-            configDialogTask.setConfigDialog(window);
-            configDialogTask = null;
-            configDialogFuture = null;
+        synchronized(futureCreationLock) {
+            configDialog = window;
+            if (configDialogTask == null) {
+                // config dialog opened by user
+                openedByUser = true;
+            } else {
+                configDialogTask.setConfigDialog(window);
+                configDialogTask = null;
+                configDialogFuture = null;
+            }
         }
     }
 
