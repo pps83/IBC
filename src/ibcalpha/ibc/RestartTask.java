@@ -31,6 +31,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
@@ -119,10 +120,13 @@ class RestartTask
             return;
         }
 
-        if (requestOnDemandRestart()) {
+        final FutureTask<?> onDemandRestart = requestOnDemandRestart();
+        if (onDemandRestart != null) {
             if (gatewayStartsLeavingWithin(3000)) {
                 return;
             }
+            // Not begun yet, on a busy event thread, it must not run beside the timer's restart
+            onDemandRestart.cancel(false);
             Utils.logToConsole(mVerb + ": the Gateway did not start its on-demand restart within 3 seconds; its timer is used");
         }
 
@@ -187,13 +191,14 @@ class RestartTask
 
     // Gateway 10.53 has the restart behind TWS's menu item File > Restart..., but no menu item for it. Its class and
     // method names are scrambled and belong to that version, so the class is also checked for a name that is not.
-    private boolean requestOnDemandRestart() {
+    // Returns the restart asked of the event thread; null when this Gateway has none.
+    private FutureTask<?> requestOnDemandRestart() {
         try {
             Class<?> applicationClass = Class.forName("jclient.gh");
             Object application = applicationClass.getMethod("de").invoke(null);
             if (application == null) {
                 Utils.logToConsole(mVerb + ": no on-demand restart: the Gateway's application object does not exist");
-                return false;
+                return null;
             }
             Object sessionManager = applicationClass.getMethod("S").invoke(application);
             boolean recognised = false;
@@ -203,21 +208,22 @@ class RestartTask
             if (!recognised) {
                 Utils.logToConsole(mVerb + ": no on-demand restart: " + sessionManager.getClass().getName() +
                                    " is not the class that exits the session");
-                return false;
+                return null;
             }
             Method restart = sessionManager.getClass().getMethod("l");
             Utils.logToConsole(mVerb + ": calling the Gateway's on-demand restart, " + restart);
-            SwingUtilities.invokeLater(() -> {
+            final FutureTask<?> onDemandRestart = new FutureTask<>(() -> {
                 try {
                     restart.invoke(sessionManager);
                 } catch (ReflectiveOperationException | RuntimeException e) {
                     Utils.logError(mVerb + ": the on-demand restart failed: " + e + (e.getCause() == null ? "" : ", cause: " + e.getCause()));
                 }
-            });
-            return true;
+            }, null);
+            SwingUtilities.invokeLater(onDemandRestart);
+            return onDemandRestart;
         } catch (ReflectiveOperationException | RuntimeException e) {
             Utils.logToConsole(mVerb + ": no on-demand restart: " + e);
-            return false;
+            return null;
         }
     }
 
