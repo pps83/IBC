@@ -87,7 +87,7 @@ final class CommandChannel {
         writeInfo("IBC Command Server");
     }
 
-    void close() {
+    synchronized void close() {
         if (mSubscribed) {
             mSubscribed = false;
             EventBroadcaster.instance().removeSubscriber(this);
@@ -98,32 +98,14 @@ final class CommandChannel {
 
             Utils.logToConsole("Closing command channel");
             try {
-                socket.shutdownInput();
-            } catch (IOException e) {
-                Utils.logException(e);
-            }
-            try {
                 socket.shutdownOutput();
             } catch (IOException e) {
                 Utils.logException(e);
             }
-
-            final BufferedReader instream = mInstream;
-            try {
-                if (instream != null) instream.close();
-            } catch (IOException e) {
-                Utils.logException(e);
-            }
             mInstream = null;
-
-            final BufferedWriter outstream = mOutstream;
-            try {
-                if (outstream != null) outstream.close();
-            } catch (IOException e) {
-                Utils.logException(e);
-            }
             mOutstream = null;
 
+            // The streams are not closed first: a reader's close() waits for a read under way, which only this ends
             try {
                 socket.close();
             } finally {
@@ -272,8 +254,8 @@ final class CommandChannel {
 
             if (cmd != null) Utils.logToConsole("CommandServer received command: " + cmd);
         } catch (SocketException e) {
-            // the socket was reset by the client
-            Utils.logException(e);
+            // the socket was reset by the client, or close() ended the read
+            if (mInstream != null) Utils.logException(e);
             close();
         } catch (IOException e) {
             Utils.logException(e);

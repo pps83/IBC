@@ -54,12 +54,13 @@ class CommandDispatcher
             } else if (cmd.equalsIgnoreCase("SUBSCRIBE")) {
                 handleSubscribeCommand();
                 // After a successful SUBSCRIBE the channel becomes an event-only stream
-                // owned by EventBroadcaster. Returning here stops the dispatcher loop
+                // owned by EventBroadcaster. Leaving the loop here stops the dispatcher
                 // from writing prompts or processing further commands that would
-                // interleave with EVENT/STATE lines, and leaves the socket open for
-                // broadcasts and terminal CLOSING.
+                // interleave with EVENT/STATE lines. The stream is one way: the next read
+                // ends when either side closes the socket, and an abandoned one is closed here.
                 if (mChannel.isSubscribed()) {
-                    return;
+                    mChannel.getCommand();
+                    break;
                 }
             } else if (cmd.equalsIgnoreCase("IDENTIFY")) {
                 handleIdentifyCommand();
