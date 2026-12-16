@@ -203,8 +203,12 @@ public class DefaultConfigDialogManager extends ConfigDialogManager {
     private void applyConfigDialog() {
         // Without a dialog nothing was configured: there is nothing to close and the Gateway is not ready
         if (inUse() || configDialog == null) return;
+        // Only its OK applies the settings: a dialog without one leaves them unmade, and the Gateway is not ready
+        if (!SwingUtils.clickButton(configDialog, "OK")) {
+            Utils.logError("The configuration dialog has no OK button: its settings are not applied, no READY");
+            return;
+        }
         Utils.logToConsole("Configuration tasks completed");
-        SwingUtils.clickButton(configDialog, "OK");
         EventBroadcaster.instance().emitReady();
         GuiDeferredExecutor.instance().execute(() -> MainWindowManager.mainWindowManager().iconizeIfRequired());
     }
