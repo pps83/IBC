@@ -31,8 +31,10 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -120,14 +122,31 @@ class RestartTask
             return;
         }
 
-        final FutureTask<?> onDemandRestart = requestOnDemandRestart();
+        // Taken once: by the event thread as it begins the call, or here for the timer while the call still waits
+        final AtomicBoolean claimed = new AtomicBoolean();
+        final FutureTask<?> onDemandRestart = requestOnDemandRestart(claimed);
         if (onDemandRestart != null) {
             if (gatewayStartsLeavingWithin(3000)) {
                 return;
             }
-            // Not begun yet, on a busy event thread, it must not run beside the timer's restart
-            onDemandRestart.cancel(false);
-            Utils.logToConsole(mVerb + ": the Gateway did not start its on-demand restart within 3 seconds; its timer is used");
+            if (claimed.compareAndSet(false, true)) {
+                Utils.logToConsole(mVerb + ": the Gateway did not start its on-demand restart within 3 seconds; " +
+                                   "its timer is used");
+            } else {
+                // Begun on a slow event thread: the timer must not run beside it, so its end and departure come first
+                try {
+                    onDemandRestart.get();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException e) {
+                    Utils.logException(e);
+                }
+                if (gatewayStartsLeavingWithin(3000)) {
+                    return;
+                }
+                Utils.logToConsole(mVerb + ": the Gateway's on-demand restart returned and the Gateway stayed; " +
+                                   "its timer is used");
+            }
         }
 
         // A minute that starts before the Gateway has the setting is missed for a day, so each set time is checked
@@ -191,8 +210,9 @@ class RestartTask
 
     // Gateway 10.53 has the restart behind TWS's menu item File > Restart..., but no menu item for it. Its class and
     // method names are scrambled and belong to that version, so the class is also checked for a name that is not.
-    // Returns the restart asked of the event thread; null when this Gateway has none.
-    private FutureTask<?> requestOnDemandRestart() {
+    // Returns the restart asked of the event thread, which runs only if it takes claimed first; null when this Gateway
+    // has none.
+    private FutureTask<?> requestOnDemandRestart(final AtomicBoolean claimed) {
         try {
             Class<?> applicationClass = Class.forName("jclient.gh");
             Object application = applicationClass.getMethod("de").invoke(null);
@@ -213,6 +233,7 @@ class RestartTask
             Method restart = sessionManager.getClass().getMethod("l");
             Utils.logToConsole(mVerb + ": calling the Gateway's on-demand restart, " + restart);
             final FutureTask<?> onDemandRestart = new FutureTask<>(() -> {
+                if (!claimed.compareAndSet(false, true)) return;
                 try {
                     restart.invoke(sessionManager);
                 } catch (ReflectiveOperationException | RuntimeException e) {
