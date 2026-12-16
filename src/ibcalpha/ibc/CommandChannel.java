@@ -192,13 +192,15 @@ final class CommandChannel {
         t.start();
     }
 
+    // One stream for the whole write: close() clears the field without this lock, and the closed socket fails the write
     private boolean synchronousWrite(String line) {
         synchronized (mWriteLock) {
-            if (mOutstream == null) return false;
+            final BufferedWriter out = mOutstream;
+            if (out == null) return false;
             try {
-                mOutstream.write(line);
-                mOutstream.newLine();
-                mOutstream.flush();
+                out.write(line);
+                out.newLine();
+                out.flush();
                 return true;
             } catch (IOException e) {
                 Utils.logException(e);
@@ -243,13 +245,14 @@ final class CommandChannel {
     String getCommand() {
         String cmd = null;
 
-        if (mInstream == null) return null;
+        final BufferedReader in = mInstream;
+        if (in == null) return null;
 
         try {
-            cmd = mInstream.readLine();
+            cmd = in.readLine();
             while (cmd != null && cmd.trim().isEmpty()) {
                 writePrompt();
-                cmd = mInstream.readLine();
+                cmd = in.readLine();
             }
 
             if (cmd != null) Utils.logToConsole("CommandServer received command: " + cmd);
@@ -348,11 +351,12 @@ final class CommandChannel {
 
     private void reply(String message, boolean addNewline) {
         synchronized (mWriteLock) {
-            if (mOutstream == null) return;
+            final BufferedWriter out = mOutstream;
+            if (out == null) return;
             try {
-                mOutstream.write(message);
-                if (addNewline) mOutstream.newLine();
-                mOutstream.flush();
+                out.write(message);
+                if (addNewline) out.newLine();
+                out.flush();
             } catch (SocketException e) {
                 // the socket was reset by the client
                 Utils.logException(e);
