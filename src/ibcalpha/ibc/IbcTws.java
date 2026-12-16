@@ -573,13 +573,19 @@ public class IbcTws {
             startTws();
         }
 
-        configureResetOrderIdsAtStart();
-        configureApiPort();
-        configureMasterClientID();
-        configureReadOnlyApi();
-        configureSendMarketDataInLotsForUSstocks();
-        configureAutoLogoffOrRestart();
-        configureApiPrecautions();
+        // Held until every task is submitted: one that ends before the next is submitted cannot apply the dialog early
+        ConfigDialogManager.configDialogManager().reserveConfigDialog();
+        try {
+            configureResetOrderIdsAtStart();
+            configureApiPort();
+            configureMasterClientID();
+            configureReadOnlyApi();
+            configureSendMarketDataInLotsForUSstocks();
+            configureAutoLogoffOrRestart();
+            configureApiPrecautions();
+        } finally {
+            ConfigDialogManager.configDialogManager().releaseConfigDialog();
+        }
     }
     
     private static void configureResetOrderIdsAtStart() {
