@@ -22,24 +22,14 @@ import java.awt.Frame;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowStateListener;
 import java.util.Calendar;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
 public class DefaultMainWindowManager extends MainWindowManager {
 
+    private final Object mainWindowLock = new Object();
     private volatile JFrame mainWindow = null;
-
-    private volatile GetMainWindowTask mainWindowTask;
-
-    private final Object futureCreationLock = new Object();
-    private Future<JFrame> mainWindowFuture;
 
     @Override
     public void logDiagnosticMessage(){
@@ -73,39 +63,37 @@ public class DefaultMainWindowManager extends MainWindowManager {
 
         Utils.logToConsole("Getting main window");
 
-        if (mainWindow != null) {
+        JFrame found = mainWindow;
+        if (found != null) {
             Utils.logToConsole("Main window already found");
-            return mainWindow;
+            return found;
         }
 
-        synchronized(futureCreationLock) {
-            if (mainWindowFuture != null) {
-                    Utils.logToConsole("Waiting for main window future to complete");
-            } else {
-                Utils.logToConsole("Creating main window future");
-                mainWindowTask = new GetMainWindowTask();
-                ExecutorService exec = Executors.newSingleThreadExecutor();
-                mainWindowFuture = exec.submit((Callable<JFrame>) mainWindowTask);
-                exec.shutdown();
+        final boolean timed = timeout >= 0;
+        final long deadlineNanos = timed ? System.nanoTime() + unit.toNanos(timeout) : 0L;
+        synchronized (mainWindowLock) {
+            while (mainWindow == null) {
+                try {
+                    if (!timed) {
+                        mainWindowLock.wait();
+                    } else {
+                        long remainingNanos = deadlineNanos - System.nanoTime();
+                        if (remainingNanos <= 0L) {
+                            return null;
+                        }
+                        long millis = remainingNanos / 1_000_000L;
+                        int nanos = (int) (remainingNanos % 1_000_000L);
+                        mainWindowLock.wait(millis, nanos);
+                    }
+                } catch (InterruptedException e) {
+                    return null;
+                }
             }
+            found = mainWindow;
         }
 
-        try {
-            if (timeout < 0) {
-                mainWindow = mainWindowFuture.get();
-            } else {
-                mainWindow = mainWindowFuture.get(timeout, unit);
-            }
-            Utils.logToConsole("Got main window from future");
-            return mainWindow;
-        } catch (TimeoutException | InterruptedException e) {
-            return null;
-        } catch (ExecutionException e) {
-            Throwable t = e.getCause();
-            if (t instanceof RuntimeException) throw (RuntimeException)t;
-            if (t instanceof Error) throw (Error)t;
-            throw new IllegalStateException(t);
-        }
+        Utils.logToConsole("Got main window");
+        return found;
     }
 
     /**
@@ -131,16 +119,15 @@ public class DefaultMainWindowManager extends MainWindowManager {
     @Override
     public void setMainWindow(JFrame window) {
         Utils.logToConsole("Found " + (SessionManager.isGateway() ? "Gateway" : "TWS") + " main window");
-        mainWindow = window;
+        synchronized (mainWindowLock) {
+            mainWindow = window;
+            mainWindowLock.notifyAll();
+        }
 
         // For TWS, the main window being opened indicates that login is complete. This is not the case
         // for the Gateway, because the main window is created right at the start, but the splash frame
         // being closed indicates that login is complete (see the SplashFrameHandler).
         if (! SessionManager.isGateway()) LoginManager.loginManager().setLoginState(LoginManager.LoginState.LOGGED_IN);
-
-        if (mainWindowTask != null) mainWindowTask.setMainWindow(window);
-        mainWindowTask = null;
-        mainWindowFuture = null;
 
         iconizeIfRequired();
 
