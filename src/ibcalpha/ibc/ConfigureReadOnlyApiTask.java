@@ -41,6 +41,9 @@ public class ConfigureReadOnlyApiTask implements ConfigurationAction{
             if (readOnlyApiCheckbox == null) {
                 // NB: we don't throw here because older TWS versions did not have this setting
                 Utils.logError("could not find Read-Only API checkbox");
+                if (NativeLaunch.isNativeMode()) {
+                    NativeLaunch.reportConfigWarning("ReadOnlyApi=" + readOnlyApi, "checkbox not found");
+                }
                 return;
             }
 
@@ -57,6 +60,10 @@ public class ConfigureReadOnlyApiTask implements ConfigurationAction{
             }
         } catch (IbcException e) {
             Utils.logException(e);
+            if (NativeLaunch.isNativeMode()) {
+                NativeLaunch.reportConfigWarning("ReadOnlyApi=" + readOnlyApi,
+                        e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            }
         }
     }
 

@@ -49,6 +49,8 @@ final class NativeLaunch {
     private static final String SECOND_FACTOR_ANSWERED = "IBC_NATIVE_EVENT SECOND_FACTOR_ANSWERED";
     /** Followed by the title of a window, and its text when it has just opened, on that one line. */
     private static final String WINDOW_PREFIX = "IBC_NATIVE_EVENT WINDOW ";
+    /** Followed by the setting assignment and reason when a critical configuration task could not be applied. */
+    private static final String CONFIG_WARNING_PREFIX = "IBC_NATIVE_EVENT CONFIG_WARNING ";
     private static final int MAX_WINDOW_TEXT = 300;
 
     private static final PropertyChangeListener TITLE_LISTENER = event -> reportTitle((String) event.getNewValue());
@@ -97,6 +99,11 @@ final class NativeLaunch {
 
     static void reportSecondFactorAnswered() {
         Utils.logRawToConsole(SECOND_FACTOR_ANSWERED);
+    }
+
+    /** Reports that a critical configuration setting could not be applied, naming the requested value and reason. */
+    static void reportConfigWarning(String setting, String detail) {
+        Utils.logRawToConsole(CONFIG_WARNING_PREFIX + setting + " " + oneLine(detail));
     }
 
     /** Reports a window that has just opened, whether IBC knows it or not, and from then on each new title of it. */
