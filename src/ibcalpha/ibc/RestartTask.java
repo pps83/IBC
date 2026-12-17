@@ -167,7 +167,9 @@ class RestartTask
             Utils.logToConsole(mVerb + ": the Gateway's own timer does it in " + millisLeft / 1000 +
                                " seconds; until then the Gateway stays logged in (attempt " + attempt + " of 3)");
             answerScheduled(actionTimeText);
-            showCountdown(actionTime);
+            if (!NativeLaunch.isNativeMode()) {
+                showCountdown(actionTime);
+            }
 
             if (gatewayStartsLeavingWithin(millisLeft + 3000)) {
                 return;
