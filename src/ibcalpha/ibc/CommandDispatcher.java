@@ -20,8 +20,10 @@ package ibcalpha.ibc;
 
 import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
+import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 
 class CommandDispatcher
         implements Runnable {
@@ -99,35 +101,54 @@ class CommandDispatcher
             mChannel.writeNack("RECONNECTDATA is not valid for the FIX Gateway");
             return;
         }
-        JFrame jf = MainWindowManager.mainWindowManager().getMainWindow(1, TimeUnit.MILLISECONDS);
-        if (jf == null) {
-            mChannel.writeNack("the main window is not open");
-            return;
-        }
-
-        KeyEvent pressed=new KeyEvent(jf,  KeyEvent.KEY_PRESSED, System.currentTimeMillis(), SHORTCUT_MODIFIERS, KeyEvent.VK_F, KeyEvent.CHAR_UNDEFINED);
-        KeyEvent typed=new KeyEvent(jf, KeyEvent.KEY_TYPED, System.currentTimeMillis(), SHORTCUT_MODIFIERS, KeyEvent.VK_UNDEFINED, 'F' );
-        KeyEvent released=new KeyEvent(jf, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), SHORTCUT_MODIFIERS, KeyEvent.VK_F,  KeyEvent.CHAR_UNDEFINED );
-        jf.dispatchEvent(pressed);
-        jf.dispatchEvent(typed);
-        jf.dispatchEvent(released);
-  
-        mChannel.writeAck("");
-   }
+        dispatchReconnectShortcut(KeyEvent.VK_F, 'F');
+    }
 
     private void handleReconnectAccountCommand() {
         if (SessionManager.isFIX()) {
             mChannel.writeNack("RECONNECTACCOUNT is not valid for the FIX Gateway");
             return;
         }
-        JFrame jf = MainWindowManager.mainWindowManager().getMainWindow();
+        dispatchReconnectShortcut(KeyEvent.VK_R, 'R');
+    }
 
-        KeyEvent pressed=new KeyEvent(jf,  KeyEvent.KEY_PRESSED, System.currentTimeMillis(), SHORTCUT_MODIFIERS, KeyEvent.VK_R, KeyEvent.CHAR_UNDEFINED);
-        KeyEvent typed=new KeyEvent(jf, KeyEvent.KEY_TYPED, System.currentTimeMillis(), SHORTCUT_MODIFIERS, KeyEvent.VK_UNDEFINED, 'R' );
-        KeyEvent released=new KeyEvent(jf, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), SHORTCUT_MODIFIERS, KeyEvent.VK_R,  KeyEvent.CHAR_UNDEFINED );
-        jf.dispatchEvent(pressed);
-        jf.dispatchEvent(typed);
-        jf.dispatchEvent(released);
+    private void dispatchReconnectShortcut(int keyCode, char keyChar) {
+        final JFrame jf = MainWindowManager.mainWindowManager().getMainWindow(1, TimeUnit.MILLISECONDS);
+        if (jf == null) {
+            mChannel.writeNack("the main window is not open");
+            return;
+        }
+
+        final Runnable dispatch = () -> {
+            long when = System.currentTimeMillis();
+            KeyEvent pressed = new KeyEvent(jf, KeyEvent.KEY_PRESSED, when, SHORTCUT_MODIFIERS, keyCode, KeyEvent.CHAR_UNDEFINED);
+            KeyEvent typed = new KeyEvent(jf, KeyEvent.KEY_TYPED, when, SHORTCUT_MODIFIERS, KeyEvent.VK_UNDEFINED, keyChar);
+            KeyEvent released = new KeyEvent(jf, KeyEvent.KEY_RELEASED, when, SHORTCUT_MODIFIERS, keyCode, KeyEvent.CHAR_UNDEFINED);
+            jf.dispatchEvent(pressed);
+            jf.dispatchEvent(typed);
+            jf.dispatchEvent(released);
+        };
+
+        try {
+            if (SwingUtilities.isEventDispatchThread()) {
+                dispatch.run();
+            } else {
+                SwingUtilities.invokeAndWait(dispatch);
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            mChannel.writeNack("reconnect shortcut dispatch interrupted");
+            return;
+        } catch (InvocationTargetException ex) {
+            Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+            Utils.logError("Failed to dispatch reconnect shortcut: " + cause);
+            mChannel.writeNack("reconnect shortcut dispatch failed: " + cause);
+            return;
+        } catch (RuntimeException ex) {
+            Utils.logError("Failed to dispatch reconnect shortcut: " + ex);
+            mChannel.writeNack("reconnect shortcut dispatch failed: " + ex);
+            return;
+        }
 
         mChannel.writeAck("");
     }
