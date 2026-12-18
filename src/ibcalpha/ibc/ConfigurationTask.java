@@ -73,6 +73,7 @@ public class ConfigurationTask {
             } catch (Exception e){
                 lastException = e;
                 Utils.logException(e);
+                configAction.onFailure(lastErrorMessage());
                 return false;
             } finally {
                 ConfigDialogManager.configDialogManager().releaseConfigDialog();

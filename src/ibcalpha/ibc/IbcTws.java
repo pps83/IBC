@@ -652,7 +652,11 @@ public class IbcTws {
                 Utils.logToConsole(configName + " - ignored for FIX");
                 return;
             }
-            (new ConfigurationTask(new ConfigureReadOnlyApiTask(Settings.settings().getBoolean(configName,true)))).executeAsync();
+            boolean readOnlyApi = Settings.settings().getBoolean(configName, true);
+            if (NativeLaunch.isNativeMode()) {
+                ConfigDialogManager.configDialogManager().requireStartupConfig("ReadOnlyApi=" + readOnlyApi);
+            }
+            (new ConfigurationTask(new ConfigureReadOnlyApiTask(readOnlyApi))).executeAsync();
         }
     }
     

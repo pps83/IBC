@@ -24,4 +24,6 @@ public interface ConfigurationAction extends Runnable{
 
     public  void initialise(JDialog configDialog);
 
+    default void onFailure(String reason) { }
+
 }

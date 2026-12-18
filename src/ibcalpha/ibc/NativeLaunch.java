@@ -51,6 +51,8 @@ final class NativeLaunch {
     private static final String WINDOW_PREFIX = "IBC_NATIVE_EVENT WINDOW ";
     /** Followed by the setting assignment and reason when a critical configuration task could not be applied. */
     private static final String CONFIG_WARNING_PREFIX = "IBC_NATIVE_EVENT CONFIG_WARNING ";
+    /** Followed by the setting assignment and reason when a required startup setting failed and READY is blocked. */
+    private static final String CONFIG_FAILED_PREFIX = "IBC_NATIVE_EVENT CONFIG_FAILED ";
     private static final int MAX_WINDOW_TEXT = 300;
 
     private static final PropertyChangeListener TITLE_LISTENER = event -> reportTitle((String) event.getNewValue());
@@ -104,6 +106,11 @@ final class NativeLaunch {
     /** Reports that a critical configuration setting could not be applied, naming the requested value and reason. */
     static void reportConfigWarning(String setting, String detail) {
         Utils.logRawToConsole(CONFIG_WARNING_PREFIX + setting + " " + oneLine(detail));
+    }
+
+    /** Reports that a required startup setting failed so the launcher can tear down and park without waiting. */
+    static void reportConfigFailed(String setting, String detail) {
+        Utils.logRawToConsole(CONFIG_FAILED_PREFIX + setting + " " + oneLine(detail));
     }
 
     /** Reports a window that has just opened, whether IBC knows it or not, and from then on each new title of it. */

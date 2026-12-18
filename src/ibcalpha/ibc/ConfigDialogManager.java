@@ -105,4 +105,10 @@ public abstract class ConfigDialogManager
 
     public abstract void setConfigDialog(JDialog window);
 
+    public void requireStartupConfig(String setting) { }
+
+    public void confirmStartupConfig(String setting) { }
+
+    public void failStartupConfig(String setting, String reason) { }
+
 }

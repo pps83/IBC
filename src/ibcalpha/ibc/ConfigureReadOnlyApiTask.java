@@ -30,6 +30,16 @@ public class ConfigureReadOnlyApiTask implements ConfigurationAction{
         this.readOnlyApi = readOnlyApi;
     }
 
+    private String settingName() {
+        return "ReadOnlyApi=" + readOnlyApi;
+    }
+
+    private void failInNativeMode(String reason) {
+        if (NativeLaunch.isNativeMode()) {
+            ConfigDialogManager.configDialogManager().failStartupConfig(settingName(), reason);
+        }
+    }
+
     @Override
     public void run() {
         try {
@@ -41,9 +51,7 @@ public class ConfigureReadOnlyApiTask implements ConfigurationAction{
             if (readOnlyApiCheckbox == null) {
                 // NB: we don't throw here because older TWS versions did not have this setting
                 Utils.logError("could not find Read-Only API checkbox");
-                if (NativeLaunch.isNativeMode()) {
-                    NativeLaunch.reportConfigWarning("ReadOnlyApi=" + readOnlyApi, "checkbox not found");
-                }
+                failInNativeMode("checkbox not found");
                 return;
             }
 
@@ -55,16 +63,31 @@ public class ConfigureReadOnlyApiTask implements ConfigurationAction{
                     if (cb == null) throw new IbcException("could not find Enable ActiveX checkbox");
                     if (cb.isSelected()) ConfigDialogManager.configDialogManager().setApiConfigChangeConfirmationExpected();
                 }
+                if (NativeLaunch.isNativeMode() && !readOnlyApiCheckbox.isEnabled()) {
+                    Utils.logError("Read-Only API checkbox is disabled");
+                    failInNativeMode("checkbox is disabled");
+                    return;
+                }
                 readOnlyApiCheckbox.setSelected(readOnlyApi);
+                if (NativeLaunch.isNativeMode() && readOnlyApiCheckbox.isSelected() != readOnlyApi) {
+                    Utils.logError("Read-Only API checkbox remained: " + readOnlyApiCheckbox.isSelected());
+                    failInNativeMode("checkbox remained " + readOnlyApiCheckbox.isSelected());
+                    return;
+                }
                 Utils.logToConsole("Read-Only API checkbox is now set to: " + readOnlyApi);
+            }
+            if (NativeLaunch.isNativeMode()) {
+                ConfigDialogManager.configDialogManager().confirmStartupConfig(settingName());
             }
         } catch (IbcException e) {
             Utils.logException(e);
-            if (NativeLaunch.isNativeMode()) {
-                NativeLaunch.reportConfigWarning("ReadOnlyApi=" + readOnlyApi,
-                        e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
-            }
+            failInNativeMode(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
         }
+    }
+
+    @Override
+    public void onFailure(String reason) {
+        failInNativeMode(reason == null || reason.isEmpty() ? "configuration task failed" : reason);
     }
 
     @Override

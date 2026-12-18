@@ -18,6 +18,8 @@
 
 package ibcalpha.ibc;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -25,6 +27,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.SwingUtilities;
 
@@ -40,6 +43,10 @@ public class DefaultConfigDialogManager extends ConfigDialogManager {
      * are currently accessing the config dialog
     */
     private int usageCount;
+
+    private final Set<String> requiredStartupConfigs = new LinkedHashSet<>();
+    private final Set<String> pendingRequiredConfigs = new LinkedHashSet<>();
+    private String startupConfigFailure;
 
     @Override
     public void logDiagnosticMessage(){
@@ -196,6 +203,66 @@ public class DefaultConfigDialogManager extends ConfigDialogManager {
         if (usageCount == 0) GuiDeferredExecutor.instance().execute(this::applyConfigDialog);
     }
 
+    @Override
+    public synchronized void requireStartupConfig(String setting) {
+        requiredStartupConfigs.add(setting);
+        pendingRequiredConfigs.add(setting);
+    }
+
+    @Override
+    public synchronized void confirmStartupConfig(String setting) {
+        pendingRequiredConfigs.remove(setting);
+    }
+
+    @Override
+    public void failStartupConfig(String setting, String reason) {
+        final String detail = (reason == null || reason.isEmpty()) ? "configuration failed" : reason;
+        EventBroadcaster.instance().blockReady();
+        final boolean report;
+        synchronized (this) {
+            pendingRequiredConfigs.remove(setting);
+            report = (startupConfigFailure == null);
+            if (report) {
+                startupConfigFailure = setting + " " + detail;
+            }
+        }
+        if (report) {
+            NativeLaunch.reportConfigWarning(setting, detail);
+            NativeLaunch.reportConfigFailed(setting, detail);
+        }
+    }
+
+    private String checkStartupConfigFailure() {
+        final String missingSetting;
+        synchronized (this) {
+            if (startupConfigFailure != null) return startupConfigFailure;
+            if (pendingRequiredConfigs.isEmpty()) return null;
+            missingSetting = pendingRequiredConfigs.iterator().next();
+        }
+        failStartupConfig(missingSetting, "setting was not confirmed");
+        synchronized (this) {
+            return startupConfigFailure;
+        }
+    }
+
+    private void failRequiredStartupConfigIfAny(String reason) {
+        final String setting;
+        synchronized (this) {
+            if (requiredStartupConfigs.isEmpty()) return;
+            setting = requiredStartupConfigs.iterator().next();
+        }
+        failStartupConfig(setting, reason);
+    }
+
+    private synchronized boolean hasRequiredStartupConfigs() {
+        return !requiredStartupConfigs.isEmpty();
+    }
+
+    private synchronized void completeStartupConfigs() {
+        requiredStartupConfigs.clear();
+        pendingRequiredConfigs.clear();
+    }
+
     private synchronized boolean inUse() {
         return usageCount != 0;
     }
@@ -203,10 +270,29 @@ public class DefaultConfigDialogManager extends ConfigDialogManager {
     private void applyConfigDialog() {
         // Without a dialog nothing was configured: there is nothing to close and the Gateway is not ready
         if (inUse() || configDialog == null) return;
-        // Only its OK applies the settings: a dialog without one leaves them unmade, and the Gateway is not ready
-        if (!SwingUtils.clickButton(configDialog, "OK")) {
-            Utils.logError("The configuration dialog has no OK button: its settings are not applied, no READY");
+        final String failure = checkStartupConfigFailure();
+        if (failure != null) {
+            Utils.logError("Required startup configuration failed (" + failure + "): no READY");
             return;
+        }
+        final boolean enforcingStartup = NativeLaunch.isNativeMode() && hasRequiredStartupConfigs();
+        // Only its OK applies the settings: a dialog without one leaves them unmade, and the Gateway is not ready
+        final JButton okButton = SwingUtils.findButton(configDialog, "OK");
+        if (okButton == null) {
+            Utils.logError("The configuration dialog has no OK button: its settings are not applied, no READY");
+            if (enforcingStartup) {
+                failRequiredStartupConfigIfAny("configuration dialog OK button not found");
+            }
+            return;
+        }
+        if (enforcingStartup && !okButton.isEnabled()) {
+            Utils.logError("The configuration dialog OK button is disabled: its settings are not applied, no READY");
+            failRequiredStartupConfigIfAny("configuration dialog OK button is disabled");
+            return;
+        }
+        SwingUtils.clickButton(okButton);
+        if (enforcingStartup) {
+            completeStartupConfigs();
         }
         Utils.logToConsole("Configuration tasks completed");
         EventBroadcaster.instance().emitReady();

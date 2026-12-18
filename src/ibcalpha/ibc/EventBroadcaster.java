@@ -60,6 +60,7 @@ final class EventBroadcaster {
     // emit* calls become no-ops; the terminal EVENT CLOSING line has already been sent.
     private volatile boolean mClosing;
     private boolean mReadyEmitted; // guarded by the broadcaster monitor
+    private boolean mReadyBlocked; // guarded by the broadcaster monitor
     private volatile long mLastLoggedOutMs;
     // Set on autorestart confirmation; the JVM shutdown hook reads this to decide which CLOSING reason to emit.
     private volatile boolean mGatewayAutoRestartArmed = false;
@@ -74,11 +75,16 @@ final class EventBroadcaster {
     private EventBroadcaster() {
     }
 
+    // Permanently prevents READY from being emitted or replayed for this JVM after a required startup config fails.
+    synchronized void blockReady() {
+        mReadyBlocked = true;
+    }
+
     // Steady-state transitions: update snapshot AND broadcast EVENT.
     // READY is once per JVM session: the config-completed point re-fires whenever the config dialog
     // usage count drops to zero again, and a repeat would falsely release a planned-restart wait.
     synchronized void emitReady() {
-        if (mReadyEmitted)
+        if (mReadyEmitted || mReadyBlocked)
             return;
         mReadyEmitted = true;
         transitionState("READY");
