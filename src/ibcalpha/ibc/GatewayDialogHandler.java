@@ -28,6 +28,9 @@ public class GatewayDialogHandler implements WindowHandler {
 
     private static final String CONN_FAIL = "Connection to server failed";
     private static final String WRONG_MODE_TEXT = "Trading Mode";
+    // Opened when a cancel comes just before the Gateway sends the order to IBKR. The order is discarded, the API client
+    // has been told so, and nobody has to act.
+    private static final String ORDER_DISCARDED = "This order cannot be submitted";
 
     @Override
     public boolean filterEvent(Window window, int eventId) {
@@ -44,6 +47,15 @@ public class GatewayDialogHandler implements WindowHandler {
         String labelText = SwingUtils.getLabelTexts(window);
         // since this is a generic dialog, we always log the label text
         Utils.logToConsole(labelText);
+        // The Gateway draws the title inside the window, so it comes after the message
+        String shown = NativeLaunch.oneLine(SwingUtils.getVisibleTexts(window));
+        if (shown.equals(ORDER_DISCARDED + " " + SwingUtils.getWindowTitle(window))) {
+            Utils.logToConsole(ORDER_DISCARDED);
+            if (! SwingUtils.clickButton(window, "OK")) {
+                Utils.logError("could not dismiss the discarded order dialog because we could not find the OK button");
+            }
+            return;
+        }
         // The CONN_FAIL text appears in a JTextPane / JTextArea in recent Gateway builds, not a
         // JLabel, so getLabelTexts misses it.
         JTextPane pane = SwingUtils.findTextPane(window, CONN_FAIL);
