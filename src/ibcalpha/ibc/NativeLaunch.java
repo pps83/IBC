@@ -47,6 +47,8 @@ final class NativeLaunch {
     /** The second-factor dialog is up: the login now waits on a person, and so may the launcher. */
     private static final String SECOND_FACTOR_PENDING = "IBC_NATIVE_EVENT SECOND_FACTOR_PENDING";
     private static final String SECOND_FACTOR_ANSWERED = "IBC_NATIVE_EVENT SECOND_FACTOR_ANSWERED";
+    /** The login is paused and another login has the session now: ending this Gateway is the launcher's decision. */
+    private static final String SESSION_LEFT = "IBC_NATIVE_EVENT SESSION_LEFT";
     /** Followed by the title of a window, and its text when it has just opened, on that one line. */
     private static final String WINDOW_PREFIX = "IBC_NATIVE_EVENT WINDOW ";
     /** Followed by the setting assignment and reason when a critical configuration task could not be applied. */
@@ -101,6 +103,10 @@ final class NativeLaunch {
 
     static void reportSecondFactorAnswered() {
         Utils.logRawToConsole(SECOND_FACTOR_ANSWERED);
+    }
+
+    static void reportSessionLeft() {
+        Utils.logRawToConsole(SESSION_LEFT);
     }
 
     /** Reports that a critical configuration setting could not be applied, naming the requested value and reason. */

@@ -40,6 +40,11 @@ public class ReloginDialogHandler implements WindowHandler {
             Utils.logToConsole("Re-login is required, but the Gateway is leaving: the other session keeps the login and this dialog is left open");
             return;
         }
+        if (LoginPause.active()) {
+            Utils.logToConsole("Re-login is required, and the login is paused: the other session keeps the login and this dialog is left open");
+            if (NativeLaunch.isNativeMode()) NativeLaunch.reportSessionLeft();
+            return;
+        }
         Utils.logToConsole("Re-login to session");
         if (SwingUtils.clickButton(window, "Re-login"))  {
             LoginManager.loginManager().setLoginState(LoginManager.LoginState.LOGGING_IN);

@@ -30,6 +30,8 @@ class CommandDispatcher
 
     private final CommandChannel mChannel;
 
+    private static final String LOGIN_PAUSE = "LOGINPAUSE";
+
     private static final int SHORTCUT_MODIFIERS = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx() | KeyEvent.ALT_DOWN_MASK; 
 
             
@@ -68,6 +70,8 @@ class CommandDispatcher
                 handleIdentifyCommand();
             } else if (cmd.equalsIgnoreCase("PAUSE")) {
             	handlePauseCommand();
+            } else if (cmd.toUpperCase().startsWith(LOGIN_PAUSE + " ")) {
+                handleLoginPauseCommand(cmd.substring(LOGIN_PAUSE.length()).trim());
             } else {
                 handleInvalidCommand(cmd);
             }
@@ -191,6 +195,15 @@ class CommandDispatcher
                 mChannel.close();
                 break;
         }
+    }
+
+    private void handleLoginPauseCommand(String seconds) {
+        if (!seconds.matches("[0-9]{1,5}")) {
+            mChannel.writeNack("LOGINPAUSE takes a number of seconds");
+            return;
+        }
+        LoginPause.start(Long.parseLong(seconds));
+        mChannel.writeAck(seconds + " s");
     }
 
     private void handlePauseCommand() {

@@ -40,6 +40,11 @@ public class ExistingSessionDetectedDialogHandler implements WindowHandler {
             Utils.logToConsole("Existing session detected, but the Gateway is leaving: the other session keeps the login and this dialog is left open");
             return;
         }
+        if (LoginPause.active()) {
+            Utils.logToConsole("Existing session detected, and the login is paused: the other session keeps the login and this dialog is left open");
+            if (NativeLaunch.isNativeMode()) NativeLaunch.reportSessionLeft();
+            return;
+        }
         final String MANUAL = "manual";
         final String PRIMARY = "primary";
         final String PRIMARY_OVERRIDE = "primaryoverride";

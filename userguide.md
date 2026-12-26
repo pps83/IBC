@@ -976,6 +976,14 @@ RECONNECTACCOUNT
 
 > Tells TWS/Gateway to reconnect to the IB login server. This is the same as
 > the user pressing Ctrl-Alt-R.
+
+LOGINPAUSE seconds
+
+> Pauses the login for that many seconds; 0 ends the pause. TWS/Gateway stays
+> logged in, but when the same user logs in on another device in that time,
+> IBC leaves the session to that device: it does not handle the 'Existing
+> session detected' and 'Re-login is required' dialogs. A new LOGINPAUSE
+> starts the time anew.
   
 EXIT
 
