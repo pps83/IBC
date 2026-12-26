@@ -37,6 +37,7 @@ final class NativeLaunch {
     private static final String NATIVE_MODE = "native";
     private static final String USER_ID_VARIABLE = "IBC_USER_ID";
     private static final String PASSWORD_VARIABLE = "IBC_PASSWORD";
+    private static final String REMEMBER_VARIABLE = "IBC_REMEMBER_LOGIN";
 
     /** Parsed by the launcher out of stdout, so this is protocol text and not a log message. */
     private static final String AUTHENTICATION_REJECTED = "IBC_NATIVE_EVENT AUTHENTICATION_REJECTED";
@@ -79,6 +80,11 @@ final class NativeLaunch {
 
     static String password() {
         return System.getenv(PASSWORD_VARIABLE);
+    }
+
+    /** "Remember me": the next starts can log in without the password, until IBKR ends the logins of the week. */
+    static boolean rememberLogin() {
+        return isNativeMode() && "yes".equals(System.getenv(REMEMBER_VARIABLE));
     }
 
     /**

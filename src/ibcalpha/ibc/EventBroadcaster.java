@@ -88,6 +88,7 @@ final class EventBroadcaster {
             return;
         mReadyEmitted = true;
         transitionState("READY");
+        RememberedLogin.write();
     }
 
     // LOGGED_OUT only matters after the Gateway actually became ready. Without this
