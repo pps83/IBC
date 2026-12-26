@@ -166,6 +166,7 @@ final class EventBroadcaster {
             snapshot = new ArrayList<>(mSubscribers);
             mSubscribers.clear();
         }
+        NativeLaunch.reportEvent(closeReason == null || closeReason.isEmpty() ? "CLOSING" : "CLOSING " + closeReason);
         Utils.logToConsole("EventBroadcaster: CLOSING " + closeReason + " for " + snapshot.size() + " subscriber(s)");
 
         // Listener close before CLOSING so racing late connections fail to connect
@@ -257,11 +258,13 @@ final class EventBroadcaster {
     private void transitionState(String state) {
         if (mClosing) return;
         mSnapshotState = state;
+        NativeLaunch.reportEvent(state);
         broadcast("EVENT " + state);
     }
 
     private void emitTransient(String token) {
         if (mClosing) return;
+        NativeLaunch.reportEvent(token);
         broadcast("EVENT " + token);
     }
 

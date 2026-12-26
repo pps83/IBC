@@ -284,6 +284,7 @@ public class IbcTws {
             setTimeZoneFromJtsIni();
 
             startCommandServer();
+            if (NativeLaunch.isNativeMode()) NativeLaunch.startCommandReader();
 
             startShutdownTimerIfRequired();
 
@@ -305,6 +306,7 @@ public class IbcTws {
     public static void printVersionInfo() {
         Utils.logToConsole("version: " + IbcVersionInfo.IBC_VERSION);
         Utils.logToConsole("fork: +pps");
+        NativeLaunch.reportEvent("VERSION " + IbcVersionInfo.IBC_FORK_VERSION);
     }
 
     private static void createToolkitListener() {

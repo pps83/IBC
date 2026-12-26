@@ -322,7 +322,8 @@ class RestartTask
         if (leave.channel == null) {
             return;
         }
-        if (answer) {
+        // A launcher that was told a time waits for it, and learns here that the Gateway stays
+        if (answer || leave.channel.isOfThisProcess()) {
             leave.channel.writeNack(leave.requestId, refusal);
         }
         leave.channel.close();

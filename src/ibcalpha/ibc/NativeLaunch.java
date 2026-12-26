@@ -20,6 +20,9 @@ package ibcalpha.ibc;
 
 import java.awt.Window;
 import java.beans.PropertyChangeListener;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 
 /**
  * The contract with a launcher that starts this JVM directly instead of through the scripts.
@@ -56,6 +59,10 @@ final class NativeLaunch {
     /** Followed by the setting assignment and reason when a required startup setting failed and READY is blocked. */
     private static final String CONFIG_FAILED_PREFIX = "IBC_NATIVE_EVENT CONFIG_FAILED ";
     private static final int MAX_WINDOW_TEXT = 300;
+    /** Followed by what the subscribers of the command server are told: READY, LOGGED_OUT, CLOSING and its reason. */
+    private static final String EVENT_PREFIX = "IBC_NATIVE_EVENT ";
+    /** Followed by the command's first word and the answer that the command server would give. */
+    private static final String REPLY_PREFIX = "IBC_NATIVE_EVENT REPLY ";
 
     private static final PropertyChangeListener TITLE_LISTENER = event -> reportTitle((String) event.getNewValue());
     private static String lastTitle = "";
@@ -72,6 +79,44 @@ final class NativeLaunch {
 
     static String password() {
         return System.getenv(PASSWORD_VARIABLE);
+    }
+
+    /**
+     * Takes the commands of the command server from the input of this process, one a line. The launcher owns both ends,
+     * so nothing has to be found, bound or identified, and the answers come in order with everything else it reads.
+     */
+    static void startCommandReader() {
+        Thread reader = new Thread(NativeLaunch::readCommands, "IBC-Commands");
+        reader.setDaemon(true);
+        reader.start();
+    }
+
+    private static void readCommands() {
+        try {
+            BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+            String command;
+            while ((command = in.readLine()) != null) {
+                Utils.logToConsole("received command: " + command);
+                Runnable work = new CommandDispatcher(new CommandChannel(command));
+                // A RESTART can wait minutes for the Gateway's timer, and a STOP must not wait behind it. The length
+                // of a login pause is set here, since the last one sent counts.
+                if (command.startsWith("LOGINPAUSE")) {
+                    work.run();
+                } else {
+                    MyCachedThreadPool.getInstance().execute(work);
+                }
+            }
+        } catch (IOException e) {
+            Utils.logException(e);
+        }
+    }
+
+    static void reportReply(String command, String answer) {
+        Utils.logRawToConsole(REPLY_PREFIX + command.trim().split("\\s+")[0] + " " + oneLine(answer));
+    }
+
+    static void reportEvent(String event) {
+        if (isNativeMode()) Utils.logRawToConsole(EVENT_PREFIX + event);
     }
 
     /** Reports that IBKR definitively rejected the credentials. Terminating is the launcher's decision. */

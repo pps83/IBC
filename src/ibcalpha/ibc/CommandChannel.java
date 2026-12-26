@@ -40,6 +40,11 @@ final class CommandChannel {
     private volatile BufferedReader mInstream = null;
     private volatile BufferedWriter mOutstream = null;
 
+    // The one command of a channel that has no connection: it came on the input of this process, where its answer is
+    // reported on the output.
+    private final String mProcessCommand;
+    private boolean mProcessCommandTaken = false;
+
     // Set by getCommand() when the incoming line used the "REQ <id> <command>" form,
     // so that writeAck/writeNack can wrap the reply as "RES <id> ...". Cleared when
     // the next line is read in plain form, or at EOF.
@@ -79,8 +84,17 @@ final class CommandChannel {
         }
     }
 
+    CommandChannel(String processCommand) {
+        mProcessCommand = processCommand;
+    }
+
+    boolean isOfThisProcess() {
+        return mProcessCommand != null;
+    }
+
     CommandChannel(Socket socket) {
 
+        mProcessCommand = null;
         mSocket = socket;
         if (! setupStreams()) return;
 
@@ -243,6 +257,11 @@ final class CommandChannel {
     }
 
     String getCommand() {
+        if (mProcessCommand != null) {
+            if (mProcessCommandTaken) return null;
+            mProcessCommandTaken = true;
+            return mProcessCommand.trim();
+        }
         String cmd = null;
 
         final BufferedReader in = mInstream;
@@ -367,6 +386,10 @@ final class CommandChannel {
     }
 
     private void replyLine(String message) {
+        if (mProcessCommand != null) {
+            NativeLaunch.reportReply(mProcessCommand, message);
+            return;
+        }
         reply(message,true);
     }
 
