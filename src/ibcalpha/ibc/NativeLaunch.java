@@ -23,6 +23,10 @@ import java.beans.PropertyChangeListener;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.SwingUtilities;
 
 /**
  * The contract with a launcher that starts this JVM directly instead of through the scripts.
@@ -99,7 +103,7 @@ final class NativeLaunch {
 
     private static void readCommands() {
         try {
-            BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+            BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
             String command;
             while ((command = in.readLine()) != null) {
                 Utils.logToConsole("received command: " + command);
@@ -170,15 +174,43 @@ final class NativeLaunch {
         Utils.logRawToConsole(CONFIG_FAILED_PREFIX + setting + " " + oneLine(detail));
     }
 
+    private static String windowText(Window window) {
+        String text = oneLine(SwingUtils.getVisibleTexts(window));
+        if (text.length() > MAX_WINDOW_TEXT) {
+            int end = Character.isHighSurrogate(text.charAt(MAX_WINDOW_TEXT - 1)) ? MAX_WINDOW_TEXT - 1 : MAX_WINDOW_TEXT;
+            text = text.substring(0, end);
+        }
+        return oneLine(SwingUtils.getWindowTitle(window)) + ": " + text;
+    }
+
+    /** The dialog may be gone when doClick returns. */
+    static String dialogClick(JButton button) {
+        if (!isNativeMode()) return null;
+        Window window = SwingUtilities.getWindowAncestor(button);
+        if (!(window instanceof JDialog)) return null;
+        return "DIALOG_CLICK " + oneLine(button.getText()) + "\t" + windowText(window);
+    }
+
+    static void reportDialog(String event, Window window) {
+        if (isNativeMode()) reportEvent(event + " " + windowText(window));
+    }
+
+    static void reportUnhandledOrder(Window window) {
+        if (!isNativeMode() || !(window instanceof JDialog)) return;
+        if (SwingUtils.titleContains(window, "Order Preview") || SwingUtils.titleContains(window, "Order Confirmation")
+                || SwingUtils.titleContains(window, "Order Precaution") || SwingUtils.titleContains(window, "Order Warning")
+                || SwingUtils.findButton(window, "Override and Transmit") != null
+                || SwingUtils.findButton(window, "Transmit") != null) {
+            reportDialog("ORDER_WARNING", window);
+        }
+    }
+
     /** Reports a window that has just opened, whether IBC knows it or not, and from then on each new title of it. */
     static synchronized void reportWindowOpened(Window window) {
         window.removePropertyChangeListener("title", TITLE_LISTENER);
         window.addPropertyChangeListener("title", TITLE_LISTENER);
-        String text = oneLine(SwingUtils.getVisibleTexts(window));
-        if (text.length() > MAX_WINDOW_TEXT) text = text.substring(0, MAX_WINDOW_TEXT);
-        String title = oneLine(SwingUtils.getWindowTitle(window));
-        lastTitle = withoutNumbers(title);
-        Utils.logRawToConsole(WINDOW_PREFIX + title + ": " + text);
+        lastTitle = withoutNumbers(oneLine(SwingUtils.getWindowTitle(window)));
+        Utils.logRawToConsole(WINDOW_PREFIX + windowText(window));
     }
 
     /** The sign-in window names its current step in its title, with a countdown that is not worth a line a second. */

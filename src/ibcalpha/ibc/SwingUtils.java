@@ -76,7 +76,9 @@ class SwingUtils {
         }
 
         Utils.logToConsole("Click button: " + button.getText());
+        String click = NativeLaunch.dialogClick(button);
         button.doClick();
+        if (click != null) NativeLaunch.reportEvent(click);
         if (! button.isEnabled()) Utils.logToConsole("Button now disabled: " + button.getText());
     }
 

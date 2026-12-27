@@ -20,6 +20,7 @@ package ibcalpha.ibc;
 
 import java.awt.Window;
 import java.awt.event.WindowEvent;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 
@@ -41,6 +42,7 @@ public class BidAskLastSizeDisplayUpdateDialogHandler implements WindowHandler {
         
         switch(accept) {
             case "ignore":
+                NativeLaunch.reportDialog("MARKET_DATA_WARNING", window);
                 return;
             case "accept":
                 JCheckBox cb = (SwingUtils.findCheckBox(window, "Don't display this message again."));
@@ -54,12 +56,17 @@ public class BidAskLastSizeDisplayUpdateDialogHandler implements WindowHandler {
                 break;
             default:
                 Utils.logError("AcceptBidAskLastSizeDisplayUpdateNotification setting is invalid: " + accept);
+                NativeLaunch.reportDialog("MARKET_DATA_WARNING", window);
                 return;
         }
 
-        if (! SwingUtils.clickButton(window, "I understand - display market data")) {
-            Utils.logError("could not dismiss AcceptBidAskLastSizeDisplayUpdateNotification - button not found");
+        JButton display = SwingUtils.findButton(window, "I understand - display market data");
+        if (display == null || (NativeLaunch.isNativeMode() && !display.isEnabled())) {
+            Utils.logError("could not dismiss the size display update - button unavailable");
+            NativeLaunch.reportDialog("MARKET_DATA_WARNING", window);
+            return;
         }
+        SwingUtils.clickButton(display);
 
         String sendMarketDataInLots = Settings.settings().getString("SendMarketDataInLotsForUSstocks", "");
         if (!sendMarketDataInLots.equals("")) {

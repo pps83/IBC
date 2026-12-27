@@ -62,6 +62,7 @@ class TwsListener
                         }
                     }
 
+                    if (eventID == WindowEvent.WINDOW_OPENED) NativeLaunch.reportUnhandledOrder(window);
                     logWindowStructure(window, eventID, false);
                 } catch (Throwable e) {
                     Utils.exitWithException(ErrorCodes.UNHANDLED_EXCEPTION, e);

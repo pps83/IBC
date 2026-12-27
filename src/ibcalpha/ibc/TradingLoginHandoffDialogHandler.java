@@ -20,6 +20,7 @@ package ibcalpha.ibc;
 
 import java.awt.Window;
 import java.awt.event.WindowEvent;
+import javax.swing.JButton;
 import javax.swing.JDialog;
 
 /**
@@ -68,8 +69,12 @@ public class TradingLoginHandoffDialogHandler implements WindowHandler {
         String setting = Settings.settings().getString("ExistingSessionDetectedAction", "manual");
         if (setting.equalsIgnoreCase("primary")) {
             Utils.logToConsole(String.format(INFO_MESSAGE, "end the other session and continue this one"));
-            if (!SwingUtils.clickButton(window, "Disconnect Other Session"))  {
-                Utils.logError(String.format(COULD_NOT_HANDLE_MESSAGE, "the 'Disconnect Other Session' button wasn't found."));
+            JButton disconnect = SwingUtils.findButton(window, "Disconnect Other Session");
+            if (disconnect == null || (NativeLaunch.isNativeMode() && !disconnect.isEnabled())) {
+                NativeLaunch.reportDialog("HANDOFF_WARNING", window);
+                Utils.logError(String.format(COULD_NOT_HANDLE_MESSAGE, "Disconnect Other Session is unavailable"));
+            } else {
+                SwingUtils.clickButton(disconnect);
             }
         } else if (setting.equalsIgnoreCase("primaryoverride")) {
             Utils.exitWithError(ErrorCodes.INVALID_STATE, String.format(ERROR_MESSAGE, "ExistingSessionDetectedAction=primaryoverride"));
@@ -77,9 +82,10 @@ public class TradingLoginHandoffDialogHandler implements WindowHandler {
             Utils.exitWithError(ErrorCodes.INVALID_STATE, String.format(ERROR_MESSAGE, "ExistingSessionDetectedAction=secondary"));
         } else if (setting.equalsIgnoreCase("manual")) {
             Utils.logToConsole(String.format(INFO_MESSAGE, "user must choose whether to continue with this session"));
-            // nothing to do
+            NativeLaunch.reportDialog("HANDOFF_WARNING", window);
         } else {
             Utils.logError(String.format(COULD_NOT_HANDLE_MESSAGE, "the 'ExistingSessionDetectedAction' setting is invalid."));
+            NativeLaunch.reportDialog("HANDOFF_WARNING", window);
         }
     }
 

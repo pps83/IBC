@@ -86,6 +86,7 @@ public class GatewayDialogHandler implements WindowHandler {
         } else {
             // for other instances of this dialog, just leave it on display for the user to handle. For example,
             // it is used when setting Trusted IP addresses in the Gateway
+            NativeLaunch.reportUnhandledOrder(window);
         }
     }
 

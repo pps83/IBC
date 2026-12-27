@@ -20,6 +20,7 @@ package ibcalpha.ibc;
 
 import java.awt.Window;
 import java.awt.event.WindowEvent;
+import javax.swing.JButton;
 import javax.swing.JDialog;
 
 class BlindTradingWarningDialogHandler implements WindowHandler {
@@ -33,12 +34,19 @@ class BlindTradingWarningDialogHandler implements WindowHandler {
     }
 
     public void handleWindow(Window window, int eventID) {
-        if (! Settings.settings().getBoolean("AllowBlindTrading", false)) return;
-
-        if (! SwingUtils.clickButton(window, "Override and Transmit") &&
-            ! SwingUtils.clickButton(window, "Yes")) {
-            Utils.logError("could not dismiss blind trading warning dialog.");
+        if (!Settings.settings().getBoolean("AllowBlindTrading", false)) {
+            NativeLaunch.reportDialog("ORDER_WARNING", window);
+            return;
         }
+
+        JButton transmit = SwingUtils.findButton(window, "Override and Transmit");
+        if (transmit == null) transmit = SwingUtils.findButton(window, "Yes");
+        if (transmit == null || (NativeLaunch.isNativeMode() && !transmit.isEnabled())) {
+            Utils.logError("could not dismiss blind trading warning dialog.");
+            NativeLaunch.reportDialog("ORDER_WARNING", window);
+            return;
+        }
+        SwingUtils.clickButton(transmit);
     }
 
     public boolean recogniseWindow(Window window) {

@@ -40,6 +40,7 @@ public class CryptoOrderConfirmationDialogHandler implements WindowHandler {
         
         switch (setting) {
             case "manual":
+                NativeLaunch.reportDialog("ORDER_WARNING", window);
                 break;
             case "transmit":
                 if (SwingUtils.clickButton(window, "Transmit")) {
