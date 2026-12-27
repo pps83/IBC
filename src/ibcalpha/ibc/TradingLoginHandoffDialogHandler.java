@@ -59,10 +59,11 @@ public class TradingLoginHandoffDialogHandler implements WindowHandler {
 
     @Override
     public void handleWindow(Window window, int eventID) {
+        if (LoginPause.leaveSession(DIALOG_TITLE)) return;
         final String MESSAGE_STUB = DIALOG_TITLE + " dialog; ";
-        final String INFO_MESSAGE = MESSAGE_STUB + "{}";
-        final String ERROR_MESSAGE = MESSAGE_STUB + "error: {}";
-        final String COULD_NOT_HANDLE_MESSAGE = MESSAGE_STUB + "could not handle because {}";
+        final String INFO_MESSAGE = MESSAGE_STUB + "%s";
+        final String ERROR_MESSAGE = MESSAGE_STUB + "error: %s";
+        final String COULD_NOT_HANDLE_MESSAGE = MESSAGE_STUB + "could not handle because %s";
 
         String setting = Settings.settings().getString("ExistingSessionDetectedAction", "manual");
         if (setting.equalsIgnoreCase("primary")) {

@@ -40,4 +40,16 @@ final class LoginPause {
     static synchronized boolean active() {
         return _LengthNanos != 0 && System.nanoTime() - _StartedNanos < _LengthNanos;
     }
+
+    // A pause can arrive between the first session dialog and the handoff after phone approval.
+    static boolean leaveSession(String dialog) {
+        if (RestartTask.leaving()) {
+            Utils.logToConsole(dialog + ", but the Gateway is leaving: the other session keeps the login");
+            return true;
+        }
+        if (!active()) return false;
+        Utils.logToConsole(dialog + ", and the login is paused: the other session keeps the login");
+        if (NativeLaunch.isNativeMode()) NativeLaunch.reportSessionLeft();
+        return true;
+    }
 }

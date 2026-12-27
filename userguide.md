@@ -982,8 +982,9 @@ LOGINPAUSE seconds
 > Pauses the login for that many seconds; 0 ends the pause. TWS/Gateway stays
 > logged in, but when the same user logs in on another device in that time,
 > IBC leaves the session to that device: it does not handle the 'Existing
-> session detected' and 'Re-login is required' dialogs. A new LOGINPAUSE
-> starts the time anew.
+> session detected', 'Re-login is required' and 'Trading Login Handoff'
+> dialogs. A pause also applies if it starts while the user is approving
+> the login on the phone. A new LOGINPAUSE starts the time anew.
   
 EXIT
 
